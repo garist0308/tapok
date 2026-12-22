@@ -40,13 +40,13 @@
   #weapons { position:absolute; left:50%; bottom:22px; transform:translateX(-50%);
     display:flex; gap:8px; }
   .wp { padding:7px 15px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:.4px;
-    background:rgba(18,14,10,.5); border:1px solid rgba(255,220,160,.16); color:#8e8270; }
-  .wp.active { background:rgba(255,217,138,.16); border-color:rgba(255,217,138,.6); color:#ffd98a; }
-  .wp i { font-style:normal; opacity:.55; font-weight:400; margin-left:6px; }
+    background:rgba(18,14,10,.72); border:1px solid rgba(255,220,160,.16); color:#cdbfa6; }
+  .wp.active { background:rgba(58,44,22,.88); border-color:rgba(255,217,138,.6); color:#ffd98a; }
+  .wp i { font-style:normal; opacity:.85; font-weight:400; margin-left:6px; }
 
   #panel { position:absolute; left:18px; top:16px; padding:12px 16px;
-    background:rgba(18,14,10,.55); border:1px solid rgba(255,220,160,.18);
-    border-radius:12px; backdrop-filter:blur(6px); min-width:208px; }
+    background:rgba(18,14,10,.72); border:1px solid rgba(255,220,160,.18);
+    border-radius:12px; min-width:208px; }
   #score { font-size:30px; font-weight:700; letter-spacing:.5px; line-height:1; color:#ffd98a; }
   #score small { font-size:12px; font-weight:400; color:#b8a98f; letter-spacing:1.5px; display:block; margin-bottom:4px;}
   .row { display:flex; justify-content:space-between; font-size:13px; color:#cdbfa6; margin-top:7px; }
@@ -57,9 +57,9 @@
   .buff { padding:7px 16px; border-radius:999px; font-size:14px; font-weight:700;
     letter-spacing:.3px; display:none; align-items:center; gap:8px; }
   .buff.on { display:flex; }
-  #buffSpeed { background:rgba(80,200,255,.16); border:1px solid rgba(120,220,255,.5); color:#bfeaff;
+  #buffSpeed { background:rgba(12,36,48,.86); border:1px solid rgba(120,220,255,.5); color:#bfeaff;
     box-shadow:0 0 18px rgba(80,200,255,.25); }
-  #buffWorm { background:rgba(255,120,190,.16); border:1px solid rgba(255,150,200,.5); color:#ffd1e8;
+  #buffWorm { background:rgba(52,18,36,.86); border:1px solid rgba(255,150,200,.5); color:#ffd1e8;
     box-shadow:0 0 18px rgba(255,120,190,.25); }
   .bar { width:84px; height:6px; border-radius:3px; background:rgba(255,255,255,.18); overflow:hidden; }
   .bar i { display:block; height:100%; width:100%; background:currentColor; border-radius:3px; }
@@ -68,7 +68,7 @@
     font-size:26px; font-weight:800; text-shadow:0 3px 12px rgba(0,0,0,.8);
     opacity:0; transition:opacity .25s, transform .25s; white-space:nowrap; }
 
-  #hint { position:absolute; right:18px; bottom:16px; font-size:12px; color:#8e8270;
+  #hint { position:absolute; right:18px; bottom:16px; font-size:12px; color:#efe4cf; padding:8px 12px; border-radius:10px; background:rgba(18,14,10,.72);
     text-align:right; line-height:1.7; }
   #hint kbd { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14);
     border-radius:4px; padding:1px 6px; font-family:inherit; color:#cdbfa6; }
@@ -319,7 +319,7 @@ addEventListener('resize', resize);
 resize();
 
 // На слабой видеокарте плавность важнее чёткости: если кадры не успевают,
-// ступенькой снижаем внутреннее разрешение. Обратно не поднимаем, иначе
+// снижаем внутреннее разрешение — сразу настолько, насколько не хватает. Обратно не поднимаем, иначе
 // картинка будет «дышать» туда-сюда.
 const MIN_RES = 0.72;   // ниже картинка превращается в мыло
 let aqT = 0, aqN = 0, aqWarm = 1.5;
@@ -331,7 +331,7 @@ function adaptQuality(raw) {
   const fps = aqN / aqT;
   aqT = aqN = 0;
   if (fps < 50 && DPR * resScale > MIN_RES) {
-    resScale = Math.max(MIN_RES / DPR, resScale * (fps < 32 ? 0.75 : 0.87));
+    resScale = Math.max(MIN_RES / DPR, resScale * Math.max(0.5, Math.min(0.9, Math.sqrt(fps / 58))));
     aqWarm = 0.4;
     resize();
   }
@@ -465,8 +465,8 @@ const wallCanvas = paint(256, 256, (g, w, h) => {
 // — потолок: побелка с шагренью
 const ceilCanvas = paint(128, 128, (g, w, h) => {
   g.fillStyle = '#ddd4c4'; g.fillRect(0, 0, w, h);
-  noise(g, w, h, 3200, 'rgba(146,136,120,.14)', 2);
-  noise(g, w, h, 1600, 'rgba(255,255,255,.2)', 1);
+  noise(g, w, h, 3200, 'rgba(146,136,120,.05)', 2);
+  noise(g, w, h, 1600, 'rgba(255,255,255,.08)', 1);
 });
 
 // — кафель для кухни и ванной
@@ -522,7 +522,7 @@ const ceil = new THREE.Mesh(new THREE.PlaneGeometry(MAXX - MINX, MAXZ - MINZ),
     normalMap: normalFrom(ceilCanvas, 10, 8, 1.1),
     roughness: 0.95, metalness: 0, envMapIntensity: 1.3,
   }));
-ceil.material.normalScale.set(0.3, 0.3);
+ceil.material.normalScale.set(0.1, 0.1);
 ceil.rotation.x = Math.PI / 2; ceil.position.y = WALL_H;
 ceil.castShadow = true;      // иначе уличный свет перелезает в комнату поверх стены
 scene.add(ceil);
@@ -1130,12 +1130,12 @@ const G = {
 const blobTex = texFrom(paint(64, 64, (g) => {
   const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   rg.addColorStop(0.00, 'rgba(0,0,0,0.85)');
-  rg.addColorStop(0.55, 'rgba(0,0,0,0.35)');
+  rg.addColorStop(0.55, 'rgba(0,0,0,0.62)');   // плотно у тела, иначе на тёмных досках не видно
   rg.addColorStop(1.00, 'rgba(0,0,0,0)');
   g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
 }), 1, 1);
 const blobMat = new THREE.MeshBasicMaterial({
-  map: blobTex, transparent: true, depthWrite: false, opacity: 0.55,
+  map: blobTex, transparent: true, depthWrite: false, opacity: 0.75,
 });
 const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
 
@@ -1146,33 +1146,43 @@ const KIND = {
   spider:{ color: 0x241f22, shine: 0x6a6472, size: 1.15, speed: 1.60, pts: 20 }
 };
 
+// Материалы общие на вид: три десятка жуков со своими копиями заставляли
+// видеокарту переключаться на каждой лапке. Убитый жук получает личную копию
+// в killBug, так что потемнение и растворение соседей не задевают.
+const bugMats = new Map();
+function bugMat(key, make) {
+  if (!bugMats.has(key)) bugMats.set(key, make());
+  return bugMats.get(key);
+}
+const eyeMat = new THREE.MeshBasicMaterial({ color: 0xd9d2b8 });
+
 function buildBug(kind) {
   const k = KIND[kind], g = new THREE.Group();
   // Хитин: лак поверх корпуса плюс тонкоплёночная радужность — то самое
   // неприятное масляное отсвечивание, из-за которого жук выглядит живым.
-  const mat = new THREE.MeshPhysicalMaterial({
+  const mat = bugMat(kind, () => new THREE.MeshPhysicalMaterial({
     color: k.color, roughness: 0.34, metalness: 0.08,
     clearcoat: 1, clearcoatRoughness: 0.12,
     iridescence: 0.55, iridescenceIOR: 1.6, iridescenceThicknessRange: [120, 420],
     sheen: 0.3, sheenColor: new THREE.Color(k.shine), envMapIntensity: 1.5,
-  });
+  }));
   const s = k.size;
 
   if (kind === 'spider') {
     const abd = new THREE.Mesh(G.body, mat);
     abd.scale.set(0.082 * s, 0.072 * s, 0.098 * s);
     abd.position.set(0, 0.10 * s, -0.075 * s); g.add(abd);
-    const gloss = new THREE.Mesh(G.body, new THREE.MeshPhysicalMaterial({
+    const gloss = new THREE.Mesh(G.body, bugMat(kind + 'Gloss', () => new THREE.MeshPhysicalMaterial({
       color: k.color, roughness: 0.08, metalness: 0.2, clearcoat: 1,
       iridescence: 0.9, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 600],
-      transparent: true, opacity: 0.55, envMapIntensity: 2.2 }));
+      transparent: true, opacity: 0.55, envMapIntensity: 2.2 })));
     gloss.scale.set(0.062 * s, 0.05 * s, 0.07 * s);
     gloss.position.set(0, 0.125 * s, -0.075 * s); g.add(gloss);
     const ceph = new THREE.Mesh(G.head, mat);
     ceph.scale.set(0.058 * s, 0.045 * s, 0.062 * s);
     ceph.position.set(0, 0.09 * s, 0.045 * s); g.add(ceph);
     for (let side = -1; side <= 1; side += 2) {
-      const eye = new THREE.Mesh(G.head, new THREE.MeshBasicMaterial({ color: 0xd9d2b8 }));
+      const eye = new THREE.Mesh(G.head, eyeMat);
       eye.scale.setScalar(0.012 * s);
       eye.position.set(side * 0.022 * s, 0.105 * s, 0.085 * s); g.add(eye);
     }
@@ -1202,10 +1212,10 @@ function buildBug(kind) {
     body.scale.set(0.115 * s, 0.062 * s, 0.185 * s);
     body.position.y = 0.062 * s; g.add(body);
 
-    const shell = new THREE.Mesh(G.body, new THREE.MeshPhysicalMaterial({
+    const shell = new THREE.Mesh(G.body, bugMat(kind + 'Shell', () => new THREE.MeshPhysicalMaterial({
       color: k.color, roughness: 0.07, metalness: 0.18, clearcoat: 1,
       iridescence: 0.85, iridescenceIOR: 1.75, iridescenceThicknessRange: [180, 560],
-      transparent: true, opacity: 0.6, envMapIntensity: 2.0 }));
+      transparent: true, opacity: 0.6, envMapIntensity: 2.0 })));
     shell.scale.set(0.095 * s, 0.05 * s, 0.13 * s);
     shell.position.set(0, 0.085 * s, -0.03 * s); g.add(shell);
 
@@ -1240,10 +1250,10 @@ function buildBug(kind) {
 
   // настоящую тень от такой мелочи карта теней не вытягивает, поэтому
   // под жуком едет мягкое пятно — именно оно «приклеивает» его к полу
-  const blob = new THREE.Mesh(G.blob, blobMat.clone());
+  const blob = new THREE.Mesh(G.blob, blobMat);
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.004;
-  blob.scale.setScalar(0.42 * s);
+  blob.scale.set(0.56 * s, 0.8 * s, 1);     // вытянуто вдоль тела и заметно шире него
   g.add(blob); g.userData.blob = blob;
 
   // в карту теней жуков не пускаем: она статичная, тень им рисует пятно
@@ -1288,6 +1298,7 @@ function spawnBug(kind, forceWall) {
   g.userData.kind = kind;
   g.userData.speed = KIND[kind].speed * (0.75 + Math.random() * 0.6);
   g.userData.phase = Math.random() * 10;
+  g.userData.heading = Math.random() * Math.PI * 2;   // и настенным: без курса координаты станут NaN
   g.userData.phase0 = Math.random() * 6.3;   // чтобы жуки не дёргались хором
   g.userData.turnAt = 0.4 + Math.random() * 1.6;
   g.userData.t = 0;
@@ -1305,7 +1316,6 @@ function spawnBug(kind, forceWall) {
     const p = freeSpot(0.3);
     g.userData.wall = null;
     g.position.set(p.x, 0.012, p.z);
-    g.userData.heading = Math.random() * Math.PI * 2;
   }
 
   scene.add(g); bugs.push(g); hitTargets.push(g.userData.hit);
@@ -1338,7 +1348,7 @@ function updateBug(g, dt) {
       if (u.legs) for (const leg of u.legs) leg.rotation.y = leg.userData.base + tw * leg.userData.side;
       if (u.deadT > 1.9) {
         g.traverse(o => { if (o.material && o !== u.hit) { o.material.transparent = true;
-          o.material.opacity = Math.max(0, 1 - (u.deadT - 1.9) / 0.8) * (o === u.blob ? 0.55 : 1); } });
+          o.material.opacity = Math.max(0, 1 - (u.deadT - 1.9) / 0.8) * (o === u.blob ? 0.75 : 1); } });
       }
       return u.deadT < 2.7;
     }
@@ -1404,6 +1414,13 @@ function updateBug(g, dt) {
 
   // анимация лапок / тельца
   if (u.legs) {
+    // дальше восьми метров лапка тоньше пикселя, а отрисовки стоит как целый жук
+    const close = pd2 < 64;
+    if (u.close !== close) {
+      u.close = close;
+      for (const o of u.legs) o.visible = close;
+      for (const o of u.ants) o.visible = close;
+    }
     const scared = u.panic > 0 ? 1.5 : 1;
     const sw = Math.sin(u.phase) * 0.33 * scared;
     // лапки ходят тройками, как у настоящих насекомых
@@ -1689,7 +1706,8 @@ function updateParticles(dt) {
 // Короткая вспышка и труха в точке попадания: без них удар «ватный».
 let kick = 0, impactT = 0;
 const impact = new THREE.Sprite(new THREE.SpriteMaterial({
-  map: glowTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false,
+  map: glowTex, color: new THREE.Color(2.4, 2.1, 1.7), blending: THREE.AdditiveBlending,
+  transparent: true, depthWrite: false, depthTest: false,
 }));
 impact.visible = false;
 scene.add(impact);
@@ -1705,7 +1723,7 @@ function impactAt(pos) {
 function updateImpact(dt) {
   impactT = Math.max(0, impactT - dt * 6.5);          // вспышка ~150 мс
   impact.visible = impactT > 0;
-  impact.scale.setScalar(0.35 + (1 - impactT) * 0.75);
+  impact.scale.setScalar(0.6 + (1 - impactT) * 0.9);
   impact.material.opacity = impactT * impactT;
 }
 
@@ -2165,7 +2183,9 @@ function animate() {
   for (const b of bugs) {
     if (b.userData.dead) continue;
     const dx = b.position.x - player.x, dz = b.position.z - player.z;
-    near = Math.max(near, 1 - Math.min(1, Math.hypot(dx, dz) / 1.6));
+    const d = Math.hypot(dx, dz);
+    // сравнение, а не Math.max: NaN здесь навсегда залип бы в uHurt и погасил экран
+    if (d < 1.6) near = Math.max(near, 1 - d / 1.6);
   }
 
   // отдача от удара: голова чуть откидывается и сразу возвращается. Применяем
@@ -2181,6 +2201,19 @@ function animate() {
   composer.render(dt);
 }
 let tvFrame = 0, lampTime = 0;
+
+// Прогрев: шейдеры пятна, кольца, вспышки и частиц собираем до старта, иначе
+// первый удар тапком подвисает ровно в момент попадания. Цель рендера — буфер
+// композера: для экрана собрались бы другие варианты шейдеров.
+(function () {
+  const warm = [new THREE.Mesh(splatGeo, splatMat), new THREE.Mesh(glowGeo,
+    new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide }))];
+  scene.add(...warm);
+  renderer.setRenderTarget(composer.renderTarget1);
+  renderer.compile(scene, camera);
+  renderer.setRenderTarget(null);
+  scene.remove(...warm);
+})();
 renderer.shadowMap.needsUpdate = true;   // единственный просчёт статичных теней
 animate();
 
