@@ -1,0 +1,2198 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ТАПОК — Охота на тараканов</title>
+<link rel="icon" href="data:,">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  html,body { width:100%; height:100%; overflow:hidden; background:#0d0b09;
+    font-family: "Trebuchet MS", "Segoe UI", system-ui, sans-serif; color:#f4ead8; }
+  canvas { display:block; }
+
+  #hud { position:fixed; inset:0; pointer-events:none; z-index:10; }
+
+  #crosshair { position:absolute; left:50%; top:50%; width:22px; height:22px;
+    transform:translate(-50%,-50%); opacity:.75; }
+  #crosshair::before, #crosshair::after { content:""; position:absolute; background:#fff8e7;
+    box-shadow:0 0 4px rgba(0,0,0,.9); }
+  #crosshair::before { left:50%; top:0; width:2px; height:100%; transform:translateX(-50%); }
+  #crosshair::after { top:50%; left:0; height:2px; width:100%; transform:translateY(-50%); }
+  #crosshair.hot::before, #crosshair.hot::after { background:#ff6b5a; }
+  #crosshair.spray::before, #crosshair.spray::after { background:#b7f5bd; }
+  #crosshair.spray { width:30px; height:30px; }
+  #crosshair.spray::after { display:none; }
+  #crosshair.spray::before { left:50%; top:50%; width:26px; height:26px; background:none;
+    border:2px solid #b7f5bd; border-radius:50%; transform:translate(-50%,-50%); }
+
+  #sprayWrap { position:absolute; left:50%; top:calc(50% + 26px); transform:translateX(-50%);
+    width:94px; height:5px; border-radius:3px; background:rgba(255,255,255,.14);
+    overflow:hidden; opacity:0; transition:opacity .12s; }
+  #sprayWrap.on { opacity:1; }
+  #sprayBar { height:100%; width:0%; background:#8be58f; box-shadow:0 0 10px #8be58f; }
+
+  #eatPrompt { position:absolute; left:50%; top:calc(50% + 48px); transform:translateX(-50%);
+    font-size:15px; font-weight:700; color:#bfeaff; display:none; white-space:nowrap;
+    text-shadow:0 2px 8px rgba(0,0,0,.9); }
+  #eatPrompt.on { display:block; }
+
+  #weapons { position:absolute; left:50%; bottom:22px; transform:translateX(-50%);
+    display:flex; gap:8px; }
+  .wp { padding:7px 15px; border-radius:10px; font-size:13px; font-weight:700; letter-spacing:.4px;
+    background:rgba(18,14,10,.5); border:1px solid rgba(255,220,160,.16); color:#8e8270; }
+  .wp.active { background:rgba(255,217,138,.16); border-color:rgba(255,217,138,.6); color:#ffd98a; }
+  .wp i { font-style:normal; opacity:.55; font-weight:400; margin-left:6px; }
+
+  #panel { position:absolute; left:18px; top:16px; padding:12px 16px;
+    background:rgba(18,14,10,.55); border:1px solid rgba(255,220,160,.18);
+    border-radius:12px; backdrop-filter:blur(6px); min-width:208px; }
+  #score { font-size:30px; font-weight:700; letter-spacing:.5px; line-height:1; color:#ffd98a; }
+  #score small { font-size:12px; font-weight:400; color:#b8a98f; letter-spacing:1.5px; display:block; margin-bottom:4px;}
+  .row { display:flex; justify-content:space-between; font-size:13px; color:#cdbfa6; margin-top:7px; }
+  .row b { color:#f4ead8; font-weight:600; }
+
+  #buffs { position:absolute; left:50%; bottom:92px; transform:translateX(-50%);
+    display:flex; gap:10px; flex-direction:column; align-items:center; }
+  .buff { padding:7px 16px; border-radius:999px; font-size:14px; font-weight:700;
+    letter-spacing:.3px; display:none; align-items:center; gap:8px; }
+  .buff.on { display:flex; }
+  #buffSpeed { background:rgba(80,200,255,.16); border:1px solid rgba(120,220,255,.5); color:#bfeaff;
+    box-shadow:0 0 18px rgba(80,200,255,.25); }
+  #buffWorm { background:rgba(255,120,190,.16); border:1px solid rgba(255,150,200,.5); color:#ffd1e8;
+    box-shadow:0 0 18px rgba(255,120,190,.25); }
+  .bar { width:84px; height:6px; border-radius:3px; background:rgba(255,255,255,.18); overflow:hidden; }
+  .bar i { display:block; height:100%; width:100%; background:currentColor; border-radius:3px; }
+
+  #toast { position:absolute; left:50%; top:62%; transform:translateX(-50%);
+    font-size:26px; font-weight:800; text-shadow:0 3px 12px rgba(0,0,0,.8);
+    opacity:0; transition:opacity .25s, transform .25s; white-space:nowrap; }
+
+  #hint { position:absolute; right:18px; bottom:16px; font-size:12px; color:#8e8270;
+    text-align:right; line-height:1.7; }
+  #hint kbd { background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14);
+    border-radius:4px; padding:1px 6px; font-family:inherit; color:#cdbfa6; }
+
+  #vig { position:absolute; inset:0; box-shadow:inset 0 0 160px rgba(0,0,0,.35); }
+  #flash { position:absolute; inset:0; background:#9fe8ff; opacity:0; transition:opacity .35s; }
+
+  #start { position:fixed; inset:0; z-index:20; display:flex; align-items:center; justify-content:center;
+    background:radial-gradient(circle at 50% 35%, #2a1e14 0%, #0d0b09 70%); cursor:pointer; }
+  #start .box { max-width:620px; padding:38px 44px; text-align:center; }
+  #start h1 { font-size:54px; letter-spacing:4px; color:#ffd98a; text-shadow:0 6px 24px rgba(0,0,0,.6); }
+  #start h2 { font-size:15px; letter-spacing:6px; color:#9a8b73; margin:6px 0 26px; font-weight:400; }
+  #start ul { list-style:none; text-align:left; display:inline-block; font-size:15px; line-height:2; color:#d8ccb6; }
+  #start li b { color:#ffd98a; }
+  #start .go { margin-top:30px; font-size:17px; font-weight:700; color:#0d0b09;
+    background:#ffd98a; display:inline-block; padding:13px 34px; border-radius:999px;
+    animation:pulse 1.8s infinite ease-in-out; }
+  @keyframes pulse { 0%,100%{transform:scale(1)} 50%{transform:scale(1.045)} }
+  .dot { display:inline-block; width:11px; height:11px; border-radius:50%; margin-right:9px; vertical-align:-1px; }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div id="vig"></div>
+  <div id="flash"></div>
+  <div id="crosshair"></div>
+  <div id="sprayWrap"><div id="sprayBar"></div></div>
+  <div id="eatPrompt">E — съесть таракана</div>
+  <div id="weapons">
+    <div class="wp active" id="wpSlipper">🩴 ТАПОК<i>1</i></div>
+    <div class="wp" id="wpSpray">🧴 СПРЕЙ<i>2</i></div>
+  </div>
+  <div id="panel">
+    <div id="score"><small>ОЧКИ</small><span id="scoreVal">0</span></div>
+    <div class="row"><span>Прихлопнуто</span><b id="kills">0</b></div>
+    <div class="row"><span>Съедено чёрных</span><b id="eaten">0</b></div>
+    <div class="row"><span>Червячков</span><b id="worms">0</b></div>
+    <div class="row"><span>Пауков прибито</span><b id="spiders">0</b></div>
+    <div class="row"><span>Размах тапка</span><b id="reach">+0 см</b></div>
+    <div class="row"><span>Промахи</span><b id="miss">0</b></div>
+  </div>
+  <div id="buffs">
+    <div class="buff" id="buffWorm">🪱 ЧЕРВЯЧНАЯ ЛИХОРАДКА <span class="bar"><i id="wormBar"></i></span></div>
+    <div class="buff" id="buffSpeed">⚡ УСКОРЕНИЕ <span class="bar"><i id="speedBar"></i></span></div>
+  </div>
+  <div id="toast"></div>
+  <div id="hint">
+    <kbd>WASD</kbd> ходить · <kbd>мышь</kbd> смотреть · <kbd>ЛКМ</kbd> хлопнуть тапком<br>
+    <kbd>1</kbd>/<kbd>2</kbd> тапок/спрей · <kbd>E</kbd> съесть чёрного<br>
+    <kbd>Shift</kbd> бежать · <kbd>C</kbd> присесть · <kbd>Esc</kbd> пауза
+  </div>
+</div>
+
+<div id="start">
+  <div class="box">
+    <h1>ТАПОК</h1>
+    <h2>ОХОТА НА ТАРАКАНОВ</h2>
+    <ul>
+      <li><span class="dot" style="background:#6b4423"></span><b>Рыжий таракан</b> — просто хлопни тапком. +10</li>
+      <li><span class="dot" style="background:#141414;box-shadow:0 0 8px #000"></span><b>Чёрный таракан</b> — самый вкусный! Съешь его и беги быстрее. +25</li>
+      <li><span class="dot" style="background:#ff7fb6"></span><b>Червячок</b> — поймай, и на 10 секунд набежит куча чёрных. +15</li>
+      <li><span class="dot" style="background:#2b2428"></span><b>Паук</b> — прибил, и область удара тапком стала больше. +20</li>
+      <li>🧴 <b>Спрей</b> (клавиша <b>2</b>) — удерживай струю на жуке 1 секунду, и он готов.</li>
+    </ul>
+    <div class="go">Кликни, чтобы начать охоту</div>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { FXAAShader } from 'three/addons/shaders/FXAAShader.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+(function () {
+'use strict';
+
+// ─────────────────────────────────────────── основа
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x0b0906);
+// Тёплый вечерний воздух: дальние углы мягко темнеют, но не проваливаются
+scene.fog = new THREE.FogExp2(0x1c130b, 0.02);
+
+const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, 0.05, 90);
+const renderer = new THREE.WebGLRenderer({
+  antialias: false,                 // сглаживание делает FXAA в постобработке
+  powerPreference: 'high-performance',
+  preserveDrawingBuffer: true,      // иначе не снять скриншот
+});
+const DPR = Math.min(devicePixelRatio || 1, 1.75);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+// Мебель и лампы стоят на месте, а у жуков своё пятно-тень, поэтому карты
+// теней считаем один раз: перерисовка трёх карт каждый кадр съедала треть fps
+renderer.shadowMap.autoUpdate = false;
+renderer.setPixelRatio(1);
+document.body.appendChild(renderer.domElement);
+const MAXANISO = renderer.capabilities.getMaxAnisotropy();
+
+// ─────────────────────────────────────────── окружение для бликов
+// Без карты окружения лак на паркете, кафель и хитин жуков выглядят мёртвым
+// пластиком. Рисуем комнату на canvas и прогоняем через PMREM.
+function buildEnvironment() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 256);
+  sky.addColorStop(0.00, '#8f7657');
+  sky.addColorStop(0.40, '#6e563d');
+  sky.addColorStop(0.54, '#46331f');
+  sky.addColorStop(1.00, '#2e1f12');
+  g.fillStyle = sky; g.fillRect(0, 0, 512, 256);
+  // пятна ламп на потолке — именно они дают блики на лаке и хитине
+  for (let i = 0; i < 6; i++) {
+    const x = 42 + i * 86, y = 48;
+    const r = g.createRadialGradient(x, y, 0, x, y, 56);
+    r.addColorStop(0, 'rgba(255,226,172,0.95)');
+    r.addColorStop(1, 'rgba(255,226,172,0)');
+    g.fillStyle = r; g.fillRect(x - 56, y - 56, 112, 112);
+  }
+  // голубое свечение телевизора сбоку
+  const tvg = g.createRadialGradient(400, 152, 0, 400, 152, 74);
+  tvg.addColorStop(0, 'rgba(95,175,255,0.55)');
+  tvg.addColorStop(1, 'rgba(95,175,255,0)');
+  g.fillStyle = tvg; g.fillRect(326, 78, 148, 148);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.mapping = THREE.EquirectangularReflectionMapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  pmrem.compileEquirectangularShader();
+  const env = pmrem.fromEquirectangular(tex).texture;
+  pmrem.dispose(); tex.dispose();
+  return env;
+}
+const ENV = buildEnvironment();
+scene.environment = ENV;
+
+// ─────────────────────────────────────────── постобработка
+// Цветокоррекция под вечернюю квартиру: тёплые света, синеватые тени,
+// виньетка и живое зерно — без них картинка выглядит стерильной.
+const GradeShader = {
+  uniforms: {
+    tDiffuse:    { value: null },
+    uTime:       { value: 0 },
+    uGrain:      { value: 0.03 },
+    uVignette:   { value: 0.42 },
+    uAberration: { value: 0.0011 },
+    uHurt:       { value: 0.0 },
+    uResolution: { value: new THREE.Vector2(1, 1) },
+  },
+  vertexShader: /* glsl */`
+    varying vec2 vUv;
+    void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }
+  `,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse;
+    uniform float uTime, uGrain, uVignette, uAberration, uHurt;
+    uniform vec2 uResolution;
+    varying vec2 vUv;
+
+    float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123); }
+
+    void main() {
+      vec2 uv = vUv;
+      vec2 center = uv - 0.5;
+      float edge = dot(center, center);
+
+      // хроматическая аберрация — только по краям кадра
+      float ab = uAberration * (1.0 + edge * 7.0);
+      vec3 col;
+      col.r = texture2D(tDiffuse, uv + center * ab).r;
+      col.g = texture2D(tDiffuse, uv).g;
+      col.b = texture2D(tDiffuse, uv - center * ab).b;
+
+      // сплит-тонинг: тени в синь, света в тёплый янтарь
+      float lum = dot(col, vec3(0.299, 0.587, 0.114));
+      vec3 shadowTint = vec3(0.88, 0.95, 1.09);
+      vec3 lightTint  = vec3(1.04, 1.0, 0.94);
+      col *= mix(shadowTint, lightTint, smoothstep(0.05, 0.62, lum));
+
+      // чуть насыщеннее и с мягкой S-кривой
+      col = clamp(col, 0.0, 1.0);
+      col = mix(vec3(lum), col, 0.96);
+      col = mix(col, col * col * (3.0 - 2.0 * col), 0.22);
+
+      // красный налёт, когда жуки доедают очки
+      col = mix(col, col * vec3(1.6, 0.5, 0.45), uHurt * 0.55);
+
+      float vig = 1.0 - uVignette * smoothstep(0.3, 0.94, length(center) * 1.28);
+      col *= vig;
+
+      float g = hash(uv * uResolution + fract(uTime) * 437.0);
+      col += (g - 0.5) * uGrain;
+
+      gl_FragColor = vec4(col, 1.0);
+    }
+  `,
+};
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.3, 0.55, 1.0);
+composer.addPass(bloom);
+// Тонмаппинг и sRGB — ДО сглаживания и цветокоррекции: и FXAA, и S-кривая
+// с зерном рассчитаны на экранную яркость. В линейном пространстве они
+// давили тени в черноту, и квартира превращалась в подвал.
+composer.addPass(new OutputPass());
+const fxaa = new ShaderPass(FXAAShader);
+composer.addPass(fxaa);
+const grade = new ShaderPass(GradeShader);
+composer.addPass(grade);
+
+let resScale = 1;   // множитель разрешения, его опускает adaptQuality()
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  const k = DPR * resScale;
+  const rw = Math.max(320, Math.round(w * k)), rh = Math.max(240, Math.round(h * k));
+  renderer.setSize(rw, rh, false);
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+  composer.setSize(rw, rh);
+  bloom.setSize(rw >> 1, rh >> 1);      // свечение и так размыто, полного размера ему не надо
+  fxaa.material.uniforms.resolution.value.set(1 / rw, 1 / rh);
+  grade.uniforms.uResolution.value.set(rw, rh);
+}
+addEventListener('resize', resize);
+resize();
+
+// На слабой видеокарте плавность важнее чёткости: если кадры не успевают,
+// ступенькой снижаем внутреннее разрешение. Обратно не поднимаем, иначе
+// картинка будет «дышать» туда-сюда.
+const MIN_RES = 0.72;   // ниже картинка превращается в мыло
+let aqT = 0, aqN = 0, aqWarm = 1.5;
+function adaptQuality(raw) {
+  if (raw > 0.25) { aqT = aqN = 0; return; }        // вкладка спала, это не тормоза
+  if (aqWarm > 0) { aqWarm -= raw; return; }        // шейдеры ещё компилируются
+  aqT += raw; aqN++;
+  if (aqT < 1.2) return;
+  const fps = aqN / aqT;
+  aqT = aqN = 0;
+  if (fps < 50 && DPR * resScale > MIN_RES) {
+    resScale = Math.max(MIN_RES / DPR, resScale * (fps < 32 ? 0.75 : 0.87));
+    aqWarm = 0.4;
+    resize();
+  }
+}
+
+// ─────────────────────────────────────────── текстуры (процедурные)
+// Ни одного скачиваемого файла: всё рисуется на canvas. Для каждой
+// поверхности делаем три карты — цвет, рельеф и шероховатость.
+function paint(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  draw(c.getContext('2d'), w, h);
+  return c;
+}
+function texFrom(canvas, rx, ry, srgb = true) {
+  const t = new THREE.CanvasTexture(canvas);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(rx, ry);
+  t.anisotropy = MAXANISO;
+  t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+  return t;
+}
+/** Карта нормалей из яркости картинки: тёмное — ниже, светлое — выше. */
+function normalFrom(canvas, rx, ry, strength = 2.2) {
+  const w = canvas.width, h = canvas.height;
+  const src = canvas.getContext('2d').getImageData(0, 0, w, h).data;
+  const hgt = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    hgt[i] = (src[i * 4] * 0.299 + src[i * 4 + 1] * 0.587 + src[i * 4 + 2] * 0.114) / 255;
+  }
+  const out = paint(w, h, (g) => {
+    const img = g.createImageData(w, h);
+    const at = (x, y) => hgt[((y + h) % h) * w + ((x + w) % w)];
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const dx = (at(x + 1, y) - at(x - 1, y)) * strength;
+        const dy = (at(x, y + 1) - at(x, y - 1)) * strength;
+        // нормализуем вектор (-dx, -dy, 1) и кладём в диапазон 0..255
+        const len = Math.hypot(dx, dy, 1);
+        const i = (y * w + x) * 4;
+        img.data[i]     = (-dx / len * 0.5 + 0.5) * 255;
+        img.data[i + 1] = (-dy / len * 0.5 + 0.5) * 255;
+        img.data[i + 2] = (1 / len * 0.5 + 0.5) * 255;
+        img.data[i + 3] = 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+  });
+  return texFrom(out, rx, ry, false);
+}
+function noise(g, w, h, n, color, size = 2) {
+  for (let i = 0; i < n; i++) {
+    g.fillStyle = color;
+    g.fillRect(Math.random() * w, Math.random() * h, size, size);
+  }
+}
+
+// — паркет: доски со швами, сучками и затёртым лаком
+const floorCanvas = paint(512, 512, (g, w, h) => {
+  g.fillStyle = '#6d4727'; g.fillRect(0, 0, w, h);
+  for (let row = 0; row < 8; row++) {
+    for (let i = -1; i < 5; i++) {
+      const off = (row % 2) * 64;
+      const x = i * 128 + off, y = row * 64;
+      const v = 0.8 + Math.random() * 0.34;
+      g.fillStyle = `rgb(${124 * v | 0},${82 * v | 0},${47 * v | 0})`;
+      g.fillRect(x + 2, y + 2, 124, 60);
+      // волокна дерева
+      for (let s = 0; s < 46; s++) {
+        const sy = y + 3 + Math.random() * 56;
+        g.strokeStyle = `rgba(${Math.random() < 0.5 ? '52,30,14' : '164,118,70'},${0.05 + Math.random() * 0.12})`;
+        g.lineWidth = 0.6 + Math.random();
+        g.beginPath();
+        g.moveTo(x + 3, sy);
+        g.bezierCurveTo(x + 40, sy + (Math.random() - 0.5) * 7, x + 86, sy + (Math.random() - 0.5) * 7, x + 125, sy);
+        g.stroke();
+      }
+      // сучок
+      if (Math.random() < 0.28) {
+        const kx = x + 20 + Math.random() * 84, ky = y + 14 + Math.random() * 32;
+        for (let r = 7; r > 0; r--) {
+          g.strokeStyle = `rgba(48,26,10,${0.06 + r * 0.03})`;
+          g.lineWidth = 1;
+          g.beginPath(); g.ellipse(kx, ky, r * 1.6, r, 0.4, 0, 6.3); g.stroke();
+        }
+      }
+      // шов между досками
+      g.fillStyle = 'rgba(28,15,6,.75)';
+      g.fillRect(x, y, 2, 62); g.fillRect(x, y + 62, 128, 2);
+    }
+  }
+  noise(g, w, h, 2600, 'rgba(255,240,215,.035)', 1);
+});
+const floorRough = paint(256, 256, (g, w, h) => {
+  g.fillStyle = '#4a4a4a'; g.fillRect(0, 0, w, h);          // лак: довольно гладко
+  for (let i = 0; i < 90; i++) {                             // затёртые пятна
+    const x = Math.random() * w, y = Math.random() * h, r = 8 + Math.random() * 34;
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, 'rgba(190,190,190,.5)');
+    rg.addColorStop(1, 'rgba(190,190,190,0)');
+    g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  noise(g, w, h, 4000, 'rgba(255,255,255,.05)', 2);
+});
+
+// — обои: вертикальная полоса, под ней фактура бумаги
+const wallCanvas = paint(256, 256, (g, w, h) => {
+  g.fillStyle = '#c9b495'; g.fillRect(0, 0, w, h);
+  for (let x = 0; x < w; x += 16) {
+    g.fillStyle = (x / 16) % 2 ? 'rgba(150,128,98,.26)' : 'rgba(255,246,228,.2)';
+    g.fillRect(x, 0, 8, h);
+  }
+  // мелкий вензель на светлой полосе
+  for (let x = 4; x < w; x += 32) {
+    for (let y = 8; y < h; y += 26) {
+      g.fillStyle = 'rgba(132,110,82,.16)';
+      g.beginPath(); g.ellipse(x + 4, y, 2.6, 4.4, 0.5, 0, 6.3); g.fill();
+    }
+  }
+  noise(g, w, h, 5200, 'rgba(90,72,50,.045)', 2);
+  // потёки и пятна у стыков
+  for (let i = 0; i < 7; i++) {
+    const x = Math.random() * w, y = Math.random() * h, r = 14 + Math.random() * 40;
+    const rg = g.createRadialGradient(x, y, 0, x, y, r);
+    rg.addColorStop(0, 'rgba(96,74,48,.06)');
+    rg.addColorStop(1, 'rgba(96,74,48,0)');
+    g.fillStyle = rg; g.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+});
+
+// — потолок: побелка с шагренью
+const ceilCanvas = paint(128, 128, (g, w, h) => {
+  g.fillStyle = '#ddd4c4'; g.fillRect(0, 0, w, h);
+  noise(g, w, h, 3200, 'rgba(146,136,120,.14)', 2);
+  noise(g, w, h, 1600, 'rgba(255,255,255,.2)', 1);
+});
+
+// — кафель для кухни и ванной
+function tileCanvas(base, grout) {
+  return paint(256, 256, (g, w, h) => {
+    g.fillStyle = grout; g.fillRect(0, 0, w, h);
+    for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) {
+      const v = 0.94 + Math.random() * 0.1;
+      g.fillStyle = base;
+      g.globalAlpha = v; g.fillRect(x * 64 + 3, y * 64 + 3, 58, 58); g.globalAlpha = 1;
+    }
+    noise(g, w, h, 1800, 'rgba(255,255,255,.07)', 2);
+  });
+}
+
+// ─────────────────────────────────────────── квартира
+const MINX = -12, MAXX = 12, MINZ = -9, MAXZ = 9, WALL_H = 2.7;
+const boxes = [];      // коллизии: {x0,x1,z0,z1,h}
+const wallFaces = [];  // поверхности для настенных жуков
+
+const floorMat = new THREE.MeshStandardMaterial({
+  map: texFrom(floorCanvas, 7, 5.4),
+  normalMap: normalFrom(floorCanvas, 7, 5.4, 1.9),
+  roughnessMap: texFrom(floorRough, 7, 5.4, false),
+  roughness: 1, metalness: 0.04, envMapIntensity: 0.9,
+});
+floorMat.normalScale.set(0.7, 0.7);
+const floor = new THREE.Mesh(new THREE.PlaneGeometry(MAXX - MINX, MAXZ - MINZ), floorMat);
+floor.rotation.x = -Math.PI / 2;
+floor.receiveShadow = true;
+scene.add(floor);
+
+// кафельные зоны поверх паркета
+function addTileZone(cx, cz, w, d, base, grout, rough) {
+  const cv = tileCanvas(base, grout);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, d), new THREE.MeshStandardMaterial({
+    color: 0xc4c4c4,          // чисто белый кафель под лампой выгорает
+    map: texFrom(cv, w / 1.2, d / 1.2),
+    normalMap: normalFrom(cv, w / 1.2, d / 1.2, 3.2),
+    roughness: rough, metalness: 0.05, envMapIntensity: 1.25,
+  }));
+  m.rotation.x = -Math.PI / 2;
+  m.position.set(cx, 0.006, cz);
+  m.receiveShadow = true;
+  scene.add(m);
+}
+addTileZone(8.5, -5.5, 7, 7, '#cfd3cf', '#8d9490', 0.22);   // кухня
+addTileZone(8.5, 5.5, 7, 7, '#d9e4e6', '#93a2a4', 0.16);    // ванная
+
+const ceil = new THREE.Mesh(new THREE.PlaneGeometry(MAXX - MINX, MAXZ - MINZ),
+  new THREE.MeshStandardMaterial({
+    map: texFrom(ceilCanvas, 10, 8),
+    normalMap: normalFrom(ceilCanvas, 10, 8, 1.1),
+    roughness: 0.95, metalness: 0, envMapIntensity: 1.3,
+  }));
+ceil.material.normalScale.set(0.3, 0.3);
+ceil.rotation.x = Math.PI / 2; ceil.position.y = WALL_H;
+ceil.castShadow = true;      // иначе уличный свет перелезает в комнату поверх стены
+scene.add(ceil);
+
+const wallMat = new THREE.MeshStandardMaterial({
+  map: texFrom(wallCanvas, 1, 1),
+  normalMap: normalFrom(wallCanvas, 1, 1, 1.5),
+  roughness: 0.88, metalness: 0, envMapIntensity: 0.55,
+});
+wallMat.normalScale.set(0.55, 0.55);
+const plinthMat = new THREE.MeshStandardMaterial({
+  color: 0xe4dccb, roughness: 0.38, metalness: 0.02, envMapIntensity: 0.9,
+});
+
+/** Кусок стены с UV в метрах: рисунок обоев одинаков на стене любой длины. */
+function wallBox(w, h, d, cx, cy, cz) {
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const along = Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) + cz : p.getX(i) + cx;
+    uv.setXY(i, along / 1.3, (p.getY(i) + cy) / 1.3);
+  }
+  const m = new THREE.Mesh(geo, wallMat);
+  m.position.set(cx, cy, cz);
+  m.castShadow = true; m.receiveShadow = true;
+  scene.add(m);
+}
+
+/** hole — оконный проём {x0,x1,y0,y1} в стене вдоль X (коллизия остаётся сплошной). */
+function addWall(x0, z0, x1, z1, th, hole) {
+  th = th || 0.26;
+  const alongX = Math.abs(x1 - x0) > Math.abs(z1 - z0);
+  const w = alongX ? Math.abs(x1 - x0) : th;
+  const d = alongX ? th : Math.abs(z1 - z0);
+  const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+
+  if (hole) {
+    const l = cx - w / 2, r = cx + w / 2, hw = hole.x1 - hole.x0, hx = (hole.x0 + hole.x1) / 2;
+    wallBox(hole.x0 - l, WALL_H, d, (l + hole.x0) / 2, WALL_H / 2, cz);
+    wallBox(r - hole.x1, WALL_H, d, (r + hole.x1) / 2, WALL_H / 2, cz);
+    wallBox(hw, hole.y0, d, hx, hole.y0 / 2, cz);
+    wallBox(hw, WALL_H - hole.y1, d, hx, (WALL_H + hole.y1) / 2, cz);
+  } else {
+    wallBox(w, WALL_H, d, cx, WALL_H / 2, cz);
+  }
+
+  const p = new THREE.Mesh(new THREE.BoxGeometry(w + 0.03, 0.14, d + 0.03), plinthMat);
+  p.position.set(cx, 0.07, cz);
+  p.castShadow = true; p.receiveShadow = true;
+  scene.add(p);
+
+  const b = { x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, h: WALL_H };
+  boxes.push(b);
+
+  // две внешние грани
+  const cands = alongX
+    ? [{ n: new THREE.Vector3(0, 0, 1), pos: b.z1, min: b.x0, max: b.x1, axis: 'x' },
+       { n: new THREE.Vector3(0, 0, -1), pos: b.z0, min: b.x0, max: b.x1, axis: 'x' }]
+    : [{ n: new THREE.Vector3(1, 0, 0), pos: b.x1, min: b.z0, max: b.z1, axis: 'z' },
+       { n: new THREE.Vector3(-1, 0, 0), pos: b.x0, min: b.z0, max: b.z1, axis: 'z' }];
+  for (const f of cands) {
+    if (f.max - f.min < 1.4) continue;
+    const mid = (f.min + f.max) / 2;
+    const px = f.axis === 'x' ? mid : f.pos + f.n.x * 0.35;
+    const pz = f.axis === 'x' ? f.pos + f.n.z * 0.35 : mid;
+    if (px > MINX + 0.1 && px < MAXX - 0.1 && pz > MINZ + 0.1 && pz < MAXZ - 0.1) wallFaces.push(f);
+  }
+}
+
+// внешние стены
+addWall(MINX, MINZ, MAXX, MINZ, 0.4);
+const WIN = { x0: -0.7, x1: 1.7, y0: 1.12, y1: 2.36 };   // окно гостиной, над диваном
+addWall(MINX, MAXZ, MAXX, MAXZ, 0.4, WIN);
+addWall(MINX, MINZ, MINX, MAXZ, 0.4);
+addWall(MAXX, MINZ, MAXX, MAXZ, 0.4);
+// перегородки с дверными проёмами
+addWall(-4, MINZ, -4, 0);        addWall(-4, 2.2, -4, MAXZ);
+addWall(5, MINZ, 5, -3.2);       addWall(5, -1.2, 5, 2);
+addWall(5, 2, 8.2, 2);           addWall(10.2, 2, MAXX, 2);
+addWall(MINX, -2, -9.2, -2);     addWall(-7.2, -2, -4, -2);
+
+// ─────────────────────────────────────────── материалы мебели
+// Коробка остаётся коробкой, но дерево, ткань, эмаль и сталь ловят свет
+// по-разному — и квартира перестаёт выглядеть набором кубиков.
+const woodCanvas = paint(256, 256, (g, w, h) => {
+  // основа светлая: оттенок даёт цвет материала, иначе коричневое на
+  // коричневом перемножается в черноту
+  g.fillStyle = '#d2b490'; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 150; i++) {
+    const y = Math.random() * h;
+    g.strokeStyle = `rgba(${Math.random() < 0.6 ? '92,60,32' : '240,212,172'},${0.06 + Math.random() * 0.16})`;
+    g.lineWidth = 0.7 + Math.random() * 1.6;
+    g.beginPath(); g.moveTo(0, y);
+    g.bezierCurveTo(70, y + (Math.random() - 0.5) * 16, 180, y + (Math.random() - 0.5) * 16, w, y);
+    g.stroke();
+  }
+  noise(g, w, h, 2000, 'rgba(255,235,205,.04)', 1);
+});
+const fabricCanvas = paint(128, 128, (g, w, h) => {
+  g.fillStyle = '#8a8a8a'; g.fillRect(0, 0, w, h);
+  for (let y = 0; y < h; y += 4) {
+    g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(0, y, w, 2);
+  }
+  for (let x = 0; x < w; x += 4) {
+    g.fillStyle = 'rgba(0,0,0,.09)'; g.fillRect(x, 0, 2, h);
+  }
+  noise(g, w, h, 3000, 'rgba(0,0,0,.05)', 1);
+});
+const woodMap = texFrom(woodCanvas, 1.6, 1.6);
+const woodNrm = normalFrom(woodCanvas, 1.6, 1.6, 1.3);
+const fabricNrm = normalFrom(fabricCanvas, 3, 3, 2.6);
+
+const FURN = {
+  wood: (color) => new THREE.MeshStandardMaterial({
+    color, map: woodMap, normalMap: woodNrm,
+    roughness: 0.52, metalness: 0.05, envMapIntensity: 0.9,
+  }),
+  cloth: (color) => new THREE.MeshPhysicalMaterial({
+    color, normalMap: fabricNrm, roughness: 0.96, metalness: 0,
+    sheen: 0.7, sheenRoughness: 0.55, sheenColor: new THREE.Color(0xffd9b0),
+    envMapIntensity: 0.35,
+  }),
+  enamel: (color) => new THREE.MeshPhysicalMaterial({
+    color, roughness: 0.12, metalness: 0.02,
+    clearcoat: 1, clearcoatRoughness: 0.08, envMapIntensity: 1.5,
+  }),
+  steel: (color) => new THREE.MeshStandardMaterial({
+    color, roughness: 0.28, metalness: 0.88, envMapIntensity: 1.6,
+  }),
+  stone: (color) => new THREE.MeshStandardMaterial({
+    color, roughness: 0.42, metalness: 0.08, envMapIntensity: 1.1,
+  }),
+  matte: (color) => new THREE.MeshStandardMaterial({
+    color, roughness: 0.78, metalness: 0.04, envMapIntensity: 0.5,
+  }),
+};
+
+// ─────────────────────────────────────────── мебель из деталей
+// Каждый предмет — это невидимая коробка-коллизия (solid) плюс детали (box, rod,
+// fronts, tap). Детали с одним материалом в конце склеиваются в один меш:
+// сотня ножек и ручек стоит столько же, сколько десяток кубиков.
+const matCache = new Map(), buckets = new Map();
+function mat(kind, color) {
+  const k = kind + color;
+  if (!matCache.has(k)) matCache.set(k, FURN[kind](color));
+  return matCache.get(k);
+}
+const _pm = new THREE.Matrix4(), _pq = new THREE.Quaternion(), _pe = new THREE.Euler();
+function part(m, geo, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const g = geo.index ? geo.toNonIndexed() : geo;
+  _pq.setFromEuler(_pe.set(rx, ry, rz));
+  g.applyMatrix4(_pm.compose(new THREE.Vector3(x, y, z), _pq, new THREE.Vector3(1, 1, 1)));
+  if (!buckets.has(m)) buckets.set(m, []);
+  buckets.get(m).push(g);
+}
+/** Брусок со скруглёнными рёбрами: острых граней у вещей не бывает, а фаска ловит блик. */
+function box(m, w, h, d, x, y0, z, r = 0.015, seg = 1, rot = [0, 0, 0]) {
+  part(m, new RoundedBoxGeometry(w, h, d, seg, Math.min(r, Math.min(w, h, d) * 0.49)),
+    x, y0 + h / 2, z, ...rot);
+}
+function rod(m, r, len, x, y, z, rx = 0, rz = 0, r2 = r) {
+  part(m, new THREE.CylinderGeometry(r, r2, len, 14), x, y, z, rx, 0, rz);
+}
+function legs(m, cx, cz, w, d, h, r) {
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    rod(m, r, h, cx + sx * (w / 2 - r * 2), h / 2, cz + sz * (d / 2 - r * 2), 0, 0, r * 0.7);
+  }
+}
+/** Ряд дверок с ручками. axis — вдоль чего идёт ряд, at — плоскость фасада, out — куда смотрит. */
+function fronts(m, axis, at, out, from, to, y0, y1, n, handleY) {
+  const steel = mat('steel', 0xc9c4ba), step = (to - from) / n;
+  for (let i = 0; i < n; i++) {
+    const c = from + step * (i + 0.5), w = step - 0.025;
+    // ручки соседних дверок смотрят друг на друга, как у настоящего шкафа
+    const hc = n === 1 ? c : c + (i % 2 ? -1 : 1) * (w / 2 - 0.07);
+    const f = at + out * 0.012, hp = at + out * 0.05;
+    if (axis === 'x') {
+      box(m, w, y1 - y0, 0.03, c, y0, f);
+      box(steel, 0.02, 0.2, 0.025, hc, handleY - 0.1, hp, 0.008);
+    } else {
+      box(m, 0.03, y1 - y0, w, f, y0, c);
+      box(steel, 0.025, 0.2, 0.02, hp, handleY - 0.1, hc, 0.008);
+    }
+  }
+}
+/** Смеситель: стойка, излив в сторону (dx,dz) и рычажок. */
+function tap(x, y, z, dx, dz) {
+  const s = mat('steel', 0xe2e4e6);
+  rod(s, 0.032, 0.03, x, y + 0.015, z);
+  rod(s, 0.017, 0.22, x, y + 0.12, z);
+  rod(s, 0.014, 0.18, x + dx * 0.08, y + 0.22, z + dz * 0.08, dz ? Math.PI / 2 : 0, dx ? Math.PI / 2 : 0);
+  rod(s, 0.012, 0.05, x + dx * 0.165, y + 0.2, z + dz * 0.165);
+  rod(s, 0.008, 0.09, x, y + 0.27, z, 0.5 * dz, -0.5 * dx);
+}
+
+// мягкая тень-подложка: сажает мебель на пол даже там, где лампа без карты теней
+const contactMat = new THREE.MeshBasicMaterial({
+  map: texFrom(paint(64, 64, (g) => {
+    g.filter = 'blur(5px)'; g.fillStyle = '#000'; g.fillRect(10, 10, 44, 44);
+  }), 1, 1),
+  transparent: true, depthWrite: false, opacity: 0.62,
+});
+function solid(cx, cz, w, h, d, y0 = 0) {
+  boxes.push({ x0: cx - w / 2, x1: cx + w / 2, z0: cz - d / 2, z1: cz + d / 2, h: y0 + h });
+  if (y0 > 0) return;
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.3, d * 1.3), contactMat);
+  s.rotation.x = -Math.PI / 2; s.position.set(cx, 0.01, cz);
+  scene.add(s);
+}
+
+const DARKWOOD = mat('wood', 0x75573e), OAK = mat('wood', 0xc49a68), WALNUT = mat('wood', 0xa07c58);
+const STEEL = mat('steel', 0xc9c4ba), BLACK = mat('enamel', 0x121214), WHITE = mat('enamel', 0xf2f6f8);
+
+// — кровать
+solid(-8, 5.6, 3.2, 0.55, 4.4); solid(-8, 7.6, 3.2, 0.9, 0.3, 0.3);
+legs(DARKWOOD, -8, 5.6, 3.2, 4.4, 0.16, 0.05);
+box(DARKWOOD, 3.2, 0.2, 4.4, -8, 0.14, 5.6, 0.03);
+box(mat('cloth', 0xe6dccb), 3.08, 0.22, 4.2, -8, 0.32, 5.6, 0.08, 3);
+box(mat('cloth', 0x9c6382), 3.16, 0.16, 2.9, -8, 0.42, 4.85, 0.07, 3);           // одеяло
+box(mat('cloth', 0xc48fa8), 3.18, 0.07, 0.5, -8, 0.54, 6.2, 0.03, 2);            // отворот
+for (const s of [-1, 1]) {
+  box(mat('cloth', 0xf0e8da), 1.2, 0.2, 0.66, -8 + s * 0.75, 0.53, 6.95, 0.1, 3, [0.16, s * 0.05, 0]);
+}
+box(DARKWOOD, 3.2, 1.0, 0.12, -8, 0.2, 7.6, 0.04, 2);
+for (let i = -1; i <= 1; i++) box(WALNUT, 0.92, 0.5, 0.05, -8 + i * 1.02, 0.62, 7.53, 0.02);
+
+// — платяной шкаф, дверцами в комнату
+solid(-10.6, 2.6, 1.2, 1.9, 2.2);
+box(WALNUT, 1.18, 1.78, 2.18, -10.6, 0.08, 2.6);
+box(DARKWOOD, 1.24, 0.05, 2.26, -10.6, 1.86, 2.6);
+box(DARKWOOD, 1.1, 0.08, 2.1, -10.62, 0, 2.6);
+fronts(OAK, 'z', -10.01, 1, 1.52, 3.68, 0.11, 1.83, 3, 1.0);
+
+// — диван
+solid(0.5, 5.5, 4.4, 0.7, 1.7); solid(0.5, 6.5, 4.4, 0.6, 0.3, 0.7);
+{
+  const base = mat('cloth', 0x3f6b63), cush = mat('cloth', 0x4f8278), back = mat('cloth', 0x35584f);
+  legs(DARKWOOD, 0.5, 5.6, 4.2, 1.7, 0.14, 0.045);
+  box(base, 4.36, 0.26, 1.85, 0.5, 0.13, 5.58, 0.05, 2);
+  box(back, 4.36, 0.95, 0.32, 0.5, 0.35, 6.48, 0.1, 3);
+  for (const s of [-1, 1]) box(back, 0.36, 0.62, 1.86, 0.5 + s * 2.02, 0.16, 5.57, 0.12, 3);
+  for (let i = -1; i <= 1; i++) {
+    box(cush, 1.2, 0.24, 1.42, 0.5 + i * 1.215, 0.38, 5.42, 0.08, 3);
+    box(cush, 1.18, 0.58, 0.24, 0.5 + i * 1.215, 0.62, 6.2, 0.1, 3, [0.14, 0, 0]);
+  }
+  box(mat('cloth', 0xd99a3f), 0.5, 0.48, 0.18, -1.02, 0.6, 5.92, 0.09, 3, [0.3, 0.35, 0.1]);
+  box(mat('cloth', 0xb9523a), 0.46, 0.44, 0.18, 1.95, 0.6, 5.9, 0.09, 3, [0.3, -0.4, -0.12]);
+}
+
+// — журнальный столик
+solid(0.5, 2.6, 2.0, 0.44, 1.1);
+legs(DARKWOOD, 0.5, 2.6, 1.9, 1.0, 0.4, 0.035);
+box(OAK, 2.0, 0.05, 1.1, 0.5, 0.39, 2.6, 0.02, 2);
+box(DARKWOOD, 1.7, 0.03, 0.85, 0.5, 0.14, 2.6);
+box(mat('matte', 0xa83a2c), 0.3, 0.012, 0.4, 0.0, 0.44, 2.6, 0.004, 1, [0, 0.4, 0]);
+box(mat('matte', 0x2f5f86), 0.3, 0.012, 0.4, 0.05, 0.452, 2.63, 0.004, 1, [0, -0.15, 0]);
+rod(WHITE, 0.045, 0.1, 1.05, 0.49, 2.42, 0, 0, 0.036);                            // кружка
+
+// — тумба и телевизор
+solid(0.5, -7.4, 3.0, 0.5, 0.45); solid(0.5, -7.4, 2.3, 1.3, 0.12, 0.5);
+legs(STEEL, 0.5, -7.4, 2.9, 0.42, 0.12, 0.022);
+box(DARKWOOD, 3.0, 0.38, 0.45, 0.5, 0.1, -7.4);
+fronts(WALNUT, 'x', -7.17, 1, -0.98, 1.98, 0.13, 0.45, 4, 0.3);
+box(BLACK, 0.8, 0.025, 0.28, 0.5, 0.48, -7.4);
+box(BLACK, 2.3, 1.28, 0.1, 0.5, 0.52, -7.4, 0.02, 2);
+
+// — кухонный гарнитур: тумбы, мойка, плита
+solid(9.5, -7.2, 4.4, 0.92, 0.7);
+{
+  const cab = mat('matte', 0x7f9a8a), top = mat('stone', 0x5a5048);
+  box(mat('matte', 0x2a2622), 4.3, 0.1, 0.58, 9.5, 0, -7.22);
+  box(cab, 4.4, 0.78, 0.66, 9.5, 0.1, -7.22);
+  box(top, 4.46, 0.045, 0.76, 9.5, 0.88, -7.2, 0.012);
+  fronts(cab, 'x', -6.88, 1, 7.33, 9.93, 0.13, 0.86, 4, 0.7);
+  fronts(cab, 'x', -6.88, 1, 10.77, 11.67, 0.13, 0.86, 2, 0.7);
+  // плита: стеклянная панель, конфорки, духовка с ручками
+  box(BLACK, 0.78, 0.015, 0.62, 10.35, 0.922, -7.2, 0.006);
+  for (const [dx, dz, r] of [[-0.19, -0.14, 0.09], [0.19, -0.14, 0.075], [-0.19, 0.15, 0.075], [0.19, 0.15, 0.09]]) {
+    part(STEEL, new THREE.TorusGeometry(r, 0.007, 6, 28), 10.35 + dx, 0.94, -7.2 + dz, Math.PI / 2);
+    part(STEEL, new THREE.TorusGeometry(r * 0.5, 0.006, 6, 20), 10.35 + dx, 0.94, -7.2 + dz, Math.PI / 2);
+  }
+  box(STEEL, 0.78, 0.74, 0.04, 10.35, 0.12, -6.87);
+  box(BLACK, 0.6, 0.36, 0.02, 10.35, 0.22, -6.845);
+  rod(STEEL, 0.012, 0.6, 10.35, 0.66, -6.81, 0, Math.PI / 2);
+  for (let i = 0; i < 4; i++) rod(BLACK, 0.024, 0.04, 10.08 + i * 0.18, 0.78, -6.84, Math.PI / 2);
+  // кастрюля на конфорке
+  rod(mat('enamel', 0xb0382c), 0.1, 0.13, 10.16, 1.01, -7.05);
+  rod(STEEL, 0.104, 0.012, 10.16, 1.08, -7.05);
+  // мойка
+  box(STEEL, 0.62, 0.012, 0.5, 8.6, 0.922, -7.2, 0.005);
+  box(mat('matte', 0x4c4e50), 0.5, 0.012, 0.36, 8.6, 0.928, -7.16, 0.005);
+  tap(8.6, 0.93, -7.42, 0, 1);
+}
+
+// — холодильник, дверью к столу
+solid(11.2, -4.0, 1.0, 1.85, 1.4);
+{
+  const fr = mat('enamel', 0xdedbd2);
+  box(fr, 0.94, 1.8, 1.4, 11.23, 0.05, -4.0, 0.03, 2);
+  box(fr, 0.06, 1.14, 1.38, 10.73, 0.08, -4.0, 0.025, 2);
+  box(fr, 0.06, 0.58, 1.38, 10.73, 1.25, -4.0, 0.025, 2);
+  box(STEEL, 0.03, 0.5, 0.03, 10.67, 0.66, -4.55, 0.012);
+  box(STEEL, 0.03, 0.3, 0.03, 10.67, 1.3, -4.55, 0.012);
+  // магнитики — холодильник без них чужой
+  [[0xd9463a, 1.5, -3.8], [0x3f8fd0, 1.62, -3.62], [0xe8c23c, 1.02, -3.7], [0x5fae58, 1.42, -4.1]]
+    .forEach(([c, y, z]) => box(mat('matte', c), 0.012, 0.07, 0.09, 10.697, y, z, 0.004));
+}
+
+// — кухонный стол
+solid(8.0, -4.2, 1.9, 0.76, 1.9);
+legs(DARKWOOD, 8.0, -4.2, 1.75, 1.75, 0.72, 0.045);
+box(DARKWOOD, 1.65, 0.09, 1.65, 8.0, 0.62, -4.2);
+box(OAK, 1.9, 0.05, 1.9, 8.0, 0.71, -4.2, 0.02, 2);
+rod(WHITE, 0.19, 0.08, 8.05, 0.8, -4.25, 0, 0, 0.1);
+[[0xc8402c, -0.06, 0.03], [0xd98a2c, 0.07, 0.04], [0x8fae3c, 0.0, -0.07]].forEach(([c, dx, dz]) =>
+  part(mat('enamel', c), new THREE.SphereGeometry(0.062, 14, 10), 8.05 + dx, 0.875, -4.25 + dz));
+
+// — ванна: борта, а не сплошной брусок, внутри вода
+solid(10.8, 6.6, 1.6, 0.6, 3.2);
+for (const s of [-1, 1]) {
+  box(WHITE, 0.16, 0.54, 3.2, 10.8 + s * 0.72, 0.06, 6.6, 0.06, 3);
+  box(WHITE, 1.6, 0.54, 0.16, 10.8, 0.06, 6.6 + s * 1.52, 0.06, 3);
+}
+box(WHITE, 1.4, 0.1, 3.0, 10.8, 0.08, 6.6);
+box(mat('enamel', 0x6fa9b8), 1.32, 0.02, 2.92, 10.8, 0.4, 6.6, 0.005);
+legs(STEEL, 10.8, 6.6, 1.5, 3.1, 0.08, 0.04);
+tap(10.8, 0.6, 8.12, 0, -1);
+
+// — раковина на ножке
+solid(7.0, 7.9, 1.0, 0.85, 0.7);
+rod(WHITE, 0.13, 0.68, 7.0, 0.34, 7.95, 0, 0, 0.18);
+box(WHITE, 1.0, 0.18, 0.7, 7.0, 0.67, 7.9, 0.08, 3);
+{
+  const bowl = new THREE.CylinderGeometry(0.3, 0.3, 0.012, 28); bowl.scale(1.15, 1, 0.72);
+  part(mat('enamel', 0xb4c2c6), bowl, 7.0, 0.848, 7.84);
+  rod(STEEL, 0.025, 0.01, 7.0, 0.857, 7.84);
+}
+tap(7.0, 0.85, 8.14, 0, -1);
+
+// — шкафчик в коридоре
+solid(-11.0, -6.0, 1.4, 2.0, 1.0);
+box(DARKWOOD, 1.38, 1.9, 0.98, -11.0, 0.06, -6.0);
+box(DARKWOOD, 1.44, 0.05, 1.04, -11.0, 1.95, -6.0);
+fronts(WALNUT, 'z', -10.31, 1, -6.47, -5.53, 0.1, 1.92, 2, 1.0);
+
+// — картонные коробки, перетянутые скотчем
+{
+  const card = mat('matte', 0xb48a58), tape = mat('matte', 0xd9c79a);
+  solid(2.2, -4.0, 1.2, 0.7, 1.2);
+  box(card, 1.2, 0.7, 1.2, 2.2, 0, -4.0, 0.008);
+  box(tape, 0.14, 0.7, 1.206, 2.2, 0.003, -4.0, 0.002);
+  solid(-2.0, 0.9, 0.9, 0.5, 0.9);
+  box(card, 0.9, 0.5, 0.9, -2.0, 0, 0.9, 0.008);
+  box(tape, 0.906, 0.5, 0.12, -2.0, 0.003, 0.9, 0.002);
+}
+
+// — дверные проёмы: перемычка сверху и наличник с обеих сторон.
+// Только картинка: коллизий нет, ходить они не мешают.
+function doorway(axis, at, from, to) {
+  const H = 2.12, th = 0.26, c = (from + to) / 2, w = to - from;
+  const put = (len, h, dep, a, y0) => axis === 'z'
+    ? box(plinthMat, dep, h, len, at, y0, a) : box(plinthMat, len, h, dep, a, y0, at);
+  if (axis === 'z') wallBox(th, WALL_H - H, w, at, (WALL_H + H) / 2, c);
+  else wallBox(w, WALL_H - H, th, c, (WALL_H + H) / 2, at);
+  put(0.1, H, th + 0.07, from + 0.03, 0);
+  put(0.1, H, th + 0.07, to - 0.03, 0);
+  put(w + 0.12, 0.1, th + 0.08, c, H - 0.06);
+}
+doorway('z', -4, 0, 2.2);
+doorway('z', 5, -3.2, -1.2);
+doorway('x', 2, 8.2, 10.2);
+doorway('x', -2, -9.2, -7.2);
+
+// — окно: рама, переплёт, подоконник, шторы
+{
+  const cx = (WIN.x0 + WIN.x1) / 2, w = WIN.x1 - WIN.x0, h = WIN.y1 - WIN.y0, z = MAXZ - 0.17;
+  for (const x of [WIN.x0, cx, WIN.x1]) box(plinthMat, 0.08, h, 0.07, x, WIN.y0, z);
+  for (const y of [WIN.y0, WIN.y0 + h * 0.68, WIN.y1]) box(plinthMat, w + 0.08, 0.07, 0.07, cx, y - 0.035, z);
+  box(plinthMat, w + 0.4, 0.045, 0.3, cx, WIN.y0 - 0.06, MAXZ - 0.3);
+  rod(DARKWOOD, 0.018, w + 1.5, cx, 2.55, MAXZ - 0.32, 0, Math.PI / 2);
+  for (const s of [-1, 1]) {
+    const cloth = new THREE.PlaneGeometry(0.62, 1.95, 36, 1), p = cloth.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 52) * 0.035);
+    cloth.computeVertexNormals();
+    part(curtainMat(), cloth, cx + s * (w / 2 + 0.3), 1.57, MAXZ - 0.32, 0, Math.PI);
+  }
+}
+function curtainMat() {
+  const m = mat('cloth', 0xa5503c); m.side = THREE.DoubleSide; return m;
+}
+
+// склейка: один материал — один вызов отрисовки
+for (const [m, geos] of buckets) {
+  const mesh = new THREE.Mesh(mergeGeometries(geos), m);
+  mesh.castShadow = true; mesh.receiveShadow = true;
+  scene.add(mesh);
+}
+buckets.clear();
+
+// — экран телевизора: живые помехи, подсвечивают комнату синим
+const tvCanvas = paint(128, 96, (g, w, h) => { g.fillStyle = '#10203a'; g.fillRect(0, 0, w, h); });
+const tvTex = texFrom(tvCanvas, 1, 1);
+const tvCtx = tvCanvas.getContext('2d');
+// экран светится сам: обычный материал ловил блик от собственной же подсветки
+const screen = new THREE.Mesh(new THREE.PlaneGeometry(2.14, 1.12),
+  new THREE.MeshBasicMaterial({ map: tvTex }));
+screen.position.set(0.5, 1.16, -7.342);
+scene.add(screen);
+function updateTvScreen() {
+  const w = tvCanvas.width, h = tvCanvas.height;
+  tvCtx.fillStyle = '#0d1c33'; tvCtx.fillRect(0, 0, w, h);
+  for (let i = 0; i < 5; i++) {
+    tvCtx.fillStyle = `hsla(${190 + Math.random() * 50},70%,${35 + Math.random() * 35}%,.5)`;
+    tvCtx.fillRect(0, Math.random() * h, w, 2 + Math.random() * 9);
+  }
+  for (let i = 0; i < 400; i++) {
+    tvCtx.fillStyle = `rgba(200,225,255,${Math.random() * 0.35})`;
+    tvCtx.fillRect(Math.random() * w, Math.random() * h, 2, 1);
+  }
+  tvTex.needsUpdate = true;
+}
+updateTvScreen();
+
+// ─────────────────────────────────────────── свет
+// Тёплый свет, отражённый от стен и пола: он держит тени читаемыми,
+// а потолок — видимым (нижний цвет полусферы светит вверх).
+scene.add(new THREE.HemisphereLight(0xffeacf, 0xc9a47c, 1.45));
+
+const LAMP_POWER = 19;
+const lampPos = [[0.5, 3.5], [-8, 4], [9, -5], [10, 6], [-8, -5], [0, -6]];
+const lampLights = [];
+const shadeMat = new THREE.MeshStandardMaterial({
+  color: 0xf2e6c8, roughness: 0.6, metalness: 0.08,
+  emissive: 0xffb866, emissiveIntensity: 0.35,        // ткань просвечивает от лампочки
+  side: THREE.DoubleSide, envMapIntensity: 0.8,
+});
+const bulbMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffe9bf).multiplyScalar(2.2) });
+const cordMat = new THREE.MeshStandardMaterial({ color: 0x2a2320, roughness: 0.8 });
+const glowTex = texFrom(paint(128, 128, (g) => {
+  const rg = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  rg.addColorStop(0, 'rgba(255,214,150,1)');
+  rg.addColorStop(0.35, 'rgba(255,190,115,.38)');
+  rg.addColorStop(1, 'rgba(255,170,90,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 128, 128);
+}), 1, 1);
+lampPos.forEach(([x, z], i) => {
+  const y = WALL_H - 0.42;
+
+  // абажур-конус раструбом вниз + патрон на шнуре
+  const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.34, 0.26, 24, 1, true), shadeMat);
+  shade.position.set(x, y + 0.1, z);
+  scene.add(shade);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.22, 6), cordMat);
+  cord.position.set(x, WALL_H - 0.1, z);
+  scene.add(cord);
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 12, 10), bulbMat);
+  bulb.position.set(x, y + 0.02, z);
+  scene.add(bulb);
+
+  // лампа: конус вниз даёт одну карту теней вместо шести у точечного света
+  const sp = new THREE.SpotLight(0xffdcb4, LAMP_POWER, 13, 1.25, 0.8, 1.6);
+  sp.position.set(x, y, z);
+  sp.target.position.set(x, 0, z);
+  scene.add(sp.target);
+  if (i < 2) {                            // третья карта теней отдана окну
+    sp.castShadow = true;
+    sp.shadow.mapSize.set(1024, 1024);
+    sp.shadow.camera.near = 0.25;
+    sp.shadow.camera.far = 9;
+    sp.shadow.bias = -0.0022;
+    sp.shadow.normalBias = 0.022;
+  }
+  scene.add(sp);
+  // Зарево на потолке — картинка, а не ещё шесть источников: каждый лишний
+  // источник считается в каждом пикселе экрана.
+  const glow = new THREE.MeshBasicMaterial({
+    map: glowTex, transparent: true, opacity: 0.5, depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const halo = new THREE.Mesh(new THREE.CircleGeometry(1.7, 32), glow);
+  halo.rotation.x = Math.PI / 2; halo.position.set(x, WALL_H - 0.012, z);
+  scene.add(halo);
+  lampLights.push({ sp, glow, bulb });
+});
+
+const tvLight = new THREE.PointLight(0x4fa8ff, 2.2, 8, 2);
+tvLight.position.set(0.5, 1.2, -6.9); scene.add(tvLight);
+
+// ─────────────────────────────────────────── улица за окном
+// Холодный фонарь снаружи против тёплых ламп внутри: на этом контрасте
+// держится ощущение вечера. Рама и переплёт сами отбрасывают крест на пол.
+const STREET = new THREE.Vector3(-1.6, 4.2, 15);
+(function () {
+  const cx = (WIN.x0 + WIN.x1) / 2, cy = (WIN.y0 + WIN.y1) / 2, zw = MAXZ - 0.2;
+  const sl = new THREE.SpotLight(0x7fadff, 11, 0, 0.27, 0.35, 0);
+  sl.position.copy(STREET);
+  sl.target.position.set(cx, cy, zw); scene.add(sl.target);
+  sl.castShadow = true;
+  sl.shadow.mapSize.set(1024, 1024);
+  sl.shadow.camera.near = 4; sl.shadow.camera.far = 45;   // дальше самой дальней стены, иначе за границей карты свет течёт сквозь стены
+  sl.shadow.bias = -0.0015; sl.shadow.normalBias = 0.02;
+  scene.add(sl);
+
+  // вид из окна: сумерки и панельки со светящимися квартирами
+  const view = paint(512, 256, (g, w, h) => {
+    const s = g.createLinearGradient(0, 0, 0, h);
+    s.addColorStop(0, '#16264a'); s.addColorStop(0.6, '#41608f'); s.addColorStop(1, '#8c86a0');
+    g.fillStyle = s; g.fillRect(0, 0, w, h);
+    for (let x = 0; x < w;) {
+      const bw = 60 + Math.random() * 70, bh = 90 + Math.random() * 90;
+      g.fillStyle = '#17203a'; g.fillRect(x, h - bh, bw, bh);
+      for (let yy = h - bh + 9; yy < h; yy += 15) for (let xx = x + 7; xx < x + bw - 9; xx += 14) {
+        g.fillStyle = Math.random() < 0.36 ? (Math.random() < 0.8 ? '#ffcf86' : '#a9cfff') : '#0f1730';
+        g.fillRect(xx, yy, 7, 8);
+      }
+      x += bw + 6 + Math.random() * 22;
+    }
+  });
+  const street = new THREE.Mesh(new THREE.PlaneGeometry(14, 7),
+    new THREE.MeshBasicMaterial({ map: texFrom(view, 1, 1), fog: false }));
+  street.position.set(cx, 2.3, 14); street.rotation.y = Math.PI;
+  scene.add(street);
+
+  // стекло вровень со стеной: по нему ползают настенные жуки
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(WIN.x1 - WIN.x0, WIN.y1 - WIN.y0),
+    new THREE.MeshStandardMaterial({
+      color: 0x9fc0e8, transparent: true, opacity: 0.12, depthWrite: false,
+      roughness: 0.05, metalness: 0, envMapIntensity: 2,
+    }));
+  glass.position.set(cx, cy, zw + 0.02); glass.rotation.y = Math.PI;
+  scene.add(glass);
+
+  // Столб света: веер тонких полупрозрачных листов от окна к полу. Настоящая
+  // объёмка стоила бы полкадра, а складываются листы почти так же.
+  const N = 14, pos = [], col = [], idx = [];
+  const ray3 = (x, y) => {                 // куда луч фонаря через точку окна уходит в комнату
+    const d = new THREE.Vector3(x, y, zw).sub(STREET);
+    return d.multiplyScalar(Math.min(-y / d.y, 5.6 / -d.z)).add(new THREE.Vector3(x, y, zw));
+  };
+  for (let i = 0; i <= N; i++) {
+    const x = WIN.x0 + (WIN.x1 - WIN.x0) * i / N;
+    const side = Math.sin(Math.PI * (i + 0.5) / (N + 1));      // края столба мягче середины
+    const a = ray3(x, WIN.y1), b = ray3(x, WIN.y0), o = pos.length / 3;
+    pos.push(x, WIN.y1, zw, x, WIN.y0, zw, a.x, a.y, a.z, b.x, b.y, b.z);
+    for (const v of [side, side, 0, 0]) col.push(v, v, v);
+    idx.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  geo.setIndex(idx);
+  scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+    color: 0x6f9cf0, vertexColors: true, transparent: true, opacity: 0.06,
+    blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false,
+  })));
+})();
+
+// ─────────────────────────────────────────── пыль в воздухе
+// Несколько сотен точек, подсвеченных лампами: воздух перестаёт быть вакуумом.
+const dust = (() => {
+  const N = 420;
+  const pos = new Float32Array(N * 3);
+  const spd = new Float32Array(N);
+  for (let i = 0; i < N; i++) {
+    pos[i * 3]     = MINX + Math.random() * (MAXX - MINX);
+    pos[i * 3 + 1] = 0.1 + Math.random() * (WALL_H - 0.2);
+    pos[i * 3 + 2] = MINZ + Math.random() * (MAXZ - MINZ);
+    spd[i] = 0.02 + Math.random() * 0.05;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const sprite = texFrom(paint(32, 32, (g) => {
+    const rg = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    rg.addColorStop(0, 'rgba(255,238,210,1)');
+    rg.addColorStop(1, 'rgba(255,238,210,0)');
+    g.fillStyle = rg; g.fillRect(0, 0, 32, 32);
+  }), 1, 1);
+  const pts = new THREE.Points(geo, new THREE.PointsMaterial({
+    size: 0.035, map: sprite, transparent: true, depthWrite: false,
+    blending: THREE.AdditiveBlending, opacity: 0.5, sizeAttenuation: true,
+  }));
+  scene.add(pts);
+  return { pts, pos, spd, N, geo };
+})();
+function updateDust(dt, t) {
+  const { pos, spd, N, geo } = dust;
+  for (let i = 0; i < N; i++) {
+    pos[i * 3 + 1] += spd[i] * dt;
+    pos[i * 3] += Math.sin(t * 0.4 + i) * dt * 0.05;
+    if (pos[i * 3 + 1] > WALL_H - 0.1) pos[i * 3 + 1] = 0.08;
+  }
+  geo.attributes.position.needsUpdate = true;
+}
+
+// ─────────────────────────────────────────── геометрия жуков
+const G = {
+  body: new THREE.SphereGeometry(1, 10, 7),
+  head: new THREE.SphereGeometry(1, 8, 6),
+  leg: new THREE.BoxGeometry(0.03, 0.02, 0.2),
+  ant: new THREE.BoxGeometry(0.014, 0.014, 0.3),
+  seg: new THREE.SphereGeometry(1, 8, 6),
+  hit: new THREE.SphereGeometry(0.3, 6, 5),
+  blob: new THREE.CircleGeometry(0.5, 14)
+};
+const blobTex = texFrom(paint(64, 64, (g) => {
+  const rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+  rg.addColorStop(0.00, 'rgba(0,0,0,0.85)');
+  rg.addColorStop(0.55, 'rgba(0,0,0,0.35)');
+  rg.addColorStop(1.00, 'rgba(0,0,0,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+}), 1, 1);
+const blobMat = new THREE.MeshBasicMaterial({
+  map: blobTex, transparent: true, depthWrite: false, opacity: 0.55,
+});
+const hitMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+
+const KIND = {
+  brown: { color: 0x5c3a1c, shine: 0x8a5d2c, size: 1.00, speed: 0.95, pts: 10 },
+  black: { color: 0x0e0e10, shine: 0x3a3a44, size: 1.22, speed: 1.35, pts: 25 },
+  worm:  { color: 0xff86bb, shine: 0xffc2dd, size: 0.95, speed: 0.62, pts: 15 },
+  spider:{ color: 0x241f22, shine: 0x6a6472, size: 1.15, speed: 1.60, pts: 20 }
+};
+
+function buildBug(kind) {
+  const k = KIND[kind], g = new THREE.Group();
+  // Хитин: лак поверх корпуса плюс тонкоплёночная радужность — то самое
+  // неприятное масляное отсвечивание, из-за которого жук выглядит живым.
+  const mat = new THREE.MeshPhysicalMaterial({
+    color: k.color, roughness: 0.34, metalness: 0.08,
+    clearcoat: 1, clearcoatRoughness: 0.12,
+    iridescence: 0.55, iridescenceIOR: 1.6, iridescenceThicknessRange: [120, 420],
+    sheen: 0.3, sheenColor: new THREE.Color(k.shine), envMapIntensity: 1.5,
+  });
+  const s = k.size;
+
+  if (kind === 'spider') {
+    const abd = new THREE.Mesh(G.body, mat);
+    abd.scale.set(0.082 * s, 0.072 * s, 0.098 * s);
+    abd.position.set(0, 0.10 * s, -0.075 * s); g.add(abd);
+    const gloss = new THREE.Mesh(G.body, new THREE.MeshPhysicalMaterial({
+      color: k.color, roughness: 0.08, metalness: 0.2, clearcoat: 1,
+      iridescence: 0.9, iridescenceIOR: 1.8, iridescenceThicknessRange: [200, 600],
+      transparent: true, opacity: 0.55, envMapIntensity: 2.2 }));
+    gloss.scale.set(0.062 * s, 0.05 * s, 0.07 * s);
+    gloss.position.set(0, 0.125 * s, -0.075 * s); g.add(gloss);
+    const ceph = new THREE.Mesh(G.head, mat);
+    ceph.scale.set(0.058 * s, 0.045 * s, 0.062 * s);
+    ceph.position.set(0, 0.09 * s, 0.045 * s); g.add(ceph);
+    for (let side = -1; side <= 1; side += 2) {
+      const eye = new THREE.Mesh(G.head, new THREE.MeshBasicMaterial({ color: 0xd9d2b8 }));
+      eye.scale.setScalar(0.012 * s);
+      eye.position.set(side * 0.022 * s, 0.105 * s, 0.085 * s); g.add(eye);
+    }
+    g.userData.legs = []; g.userData.ants = [];
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < 4; i++) {
+        const leg = new THREE.Mesh(G.leg, mat);
+        leg.scale.set(1.1, 1.1, 1.55 * s);
+        leg.position.set(side * 0.062 * s, 0.078 * s, (1.5 - i) * 0.048 * s);
+        leg.rotation.y = side * (0.85 + i * 0.44);
+        leg.rotation.z = side * 0.6;
+        leg.userData.base = leg.rotation.y; leg.userData.side = side;
+        g.add(leg); g.userData.legs.push(leg);
+      }
+    }
+  } else if (kind === 'worm') {
+    g.userData.segs = [];
+    for (let i = 0; i < 6; i++) {
+      const seg = new THREE.Mesh(G.seg, mat);
+      const t = 1 - Math.abs(i - 2.2) / 5.5;
+      seg.scale.set(0.075 * s * (0.6 + t), 0.07 * s * (0.6 + t), 0.085 * s);
+      seg.position.set(0, 0.055 * s, (i - 2.5) * -0.095 * s);
+      g.add(seg); g.userData.segs.push(seg);
+    }
+  } else {
+    const body = new THREE.Mesh(G.body, mat);
+    body.scale.set(0.115 * s, 0.062 * s, 0.185 * s);
+    body.position.y = 0.062 * s; g.add(body);
+
+    const shell = new THREE.Mesh(G.body, new THREE.MeshPhysicalMaterial({
+      color: k.color, roughness: 0.07, metalness: 0.18, clearcoat: 1,
+      iridescence: 0.85, iridescenceIOR: 1.75, iridescenceThicknessRange: [180, 560],
+      transparent: true, opacity: 0.6, envMapIntensity: 2.0 }));
+    shell.scale.set(0.095 * s, 0.05 * s, 0.13 * s);
+    shell.position.set(0, 0.085 * s, -0.03 * s); g.add(shell);
+
+    const head = new THREE.Mesh(G.head, mat);
+    head.scale.set(0.072 * s, 0.045 * s, 0.062 * s);
+    head.position.set(0, 0.058 * s, 0.17 * s); g.add(head);
+
+    g.userData.legs = [];
+    for (let side = -1; side <= 1; side += 2) {
+      for (let i = 0; i < 3; i++) {
+        const leg = new THREE.Mesh(G.leg, mat);
+        leg.position.set(side * 0.085 * s, 0.035 * s, (i - 1) * 0.085 * s);
+        leg.rotation.y = side * (0.5 + i * 0.35);
+        leg.userData.base = leg.rotation.y; leg.userData.side = side;
+        g.add(leg); g.userData.legs.push(leg);
+      }
+    }
+    g.userData.ants = [];
+    for (let side = -1; side <= 1; side += 2) {
+      const a = new THREE.Mesh(G.ant, mat);
+      a.position.set(side * 0.03 * s, 0.075 * s, 0.26 * s);
+      a.rotation.y = side * 0.35; a.userData.base = a.rotation.y;
+      g.add(a); g.userData.ants.push(a);
+    }
+  }
+
+  const hit = new THREE.Mesh(G.hit, hitMat);
+  hit.visible = false;      // рейкастеру видимость не нужна, а лишний вызов отрисовки уходит
+  hit.position.y = 0.08; hit.scale.setScalar(kind === 'worm' ? 1.1 : 1.0);
+  g.add(hit); g.userData.hit = hit;
+  hit.userData.bugRef = g;
+
+  // настоящую тень от такой мелочи карта теней не вытягивает, поэтому
+  // под жуком едет мягкое пятно — именно оно «приклеивает» его к полу
+  const blob = new THREE.Mesh(G.blob, blobMat.clone());
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.004;
+  blob.scale.setScalar(0.42 * s);
+  g.add(blob); g.userData.blob = blob;
+
+  // в карту теней жуков не пускаем: она статичная, тень им рисует пятно
+  return g;
+}
+
+// ─────────────────────────────────────────── коллизии
+function blocked(x, z, r, atY) {
+  if (x < MINX + r || x > MAXX - r || z < MINZ + r || z > MAXZ - r) return true;
+  for (const b of boxes) {
+    if (atY !== undefined && atY > b.h) continue;
+    if (x > b.x0 - r && x < b.x1 + r && z > b.z0 - r && z < b.z1 + r) return true;
+  }
+  return false;
+}
+function freeSpot(r) {
+  for (let i = 0; i < 120; i++) {
+    const x = MINX + 1 + Math.random() * (MAXX - MINX - 2);
+    const z = MINZ + 1 + Math.random() * (MAXZ - MINZ - 2);
+    if (!blocked(x, z, r, 0.1)) return { x, z };
+  }
+  return { x: 0, z: 0 };
+}
+
+// ─────────────────────────────────────────── жуки
+const bugs = [];
+const hitTargets = [];
+const UP = new THREE.Vector3(0, 1, 0);
+const _r = new THREE.Vector3(), _f = new THREE.Vector3(), _m = new THREE.Matrix4();
+
+function orient(obj, up, fwd) {
+  _f.copy(fwd).normalize();
+  _r.crossVectors(up, _f).normalize();
+  _f.crossVectors(_r, up).normalize();
+  _m.makeBasis(_r, up, _f);
+  obj.quaternion.setFromRotationMatrix(_m);
+}
+
+function spawnBug(kind, forceWall) {
+  const g = buildBug(kind);
+  const onWall = forceWall !== undefined ? forceWall : (kind !== 'worm' && Math.random() < 0.38 && wallFaces.length);
+  g.userData.kind = kind;
+  g.userData.speed = KIND[kind].speed * (0.75 + Math.random() * 0.6);
+  g.userData.phase = Math.random() * 10;
+  g.userData.phase0 = Math.random() * 6.3;   // чтобы жуки не дёргались хором
+  g.userData.turnAt = 0.4 + Math.random() * 1.6;
+  g.userData.t = 0;
+  g.userData.dead = false;
+  g.userData.panic = 0;
+
+  if (onWall) {
+    const f = wallFaces[(Math.random() * wallFaces.length) | 0];
+    g.userData.wall = f;
+    g.userData.a = f.min + 0.4 + Math.random() * Math.max(0.1, f.max - f.min - 0.8);
+    g.userData.hgt = 0.25 + Math.random() * 1.9;
+    g.userData.dirA = Math.random() < 0.5 ? -1 : 1;
+    g.userData.dirH = Math.random() < 0.5 ? -1 : 1;
+  } else {
+    const p = freeSpot(0.3);
+    g.userData.wall = null;
+    g.position.set(p.x, 0.012, p.z);
+    g.userData.heading = Math.random() * Math.PI * 2;
+  }
+
+  scene.add(g); bugs.push(g); hitTargets.push(g.userData.hit);
+  return g;
+}
+
+function updateBug(g, dt) {
+  const u = g.userData;
+  if (u.dead) {
+    u.deadT += dt;
+    // падает на пол (особенно если сидел на стене)
+    if (g.position.y > 0.085) {
+      u.vy -= 9.8 * dt;
+      g.position.y = Math.max(0.08, g.position.y + u.vy * dt);
+      g.rotateX(dt * 7);
+      if (g.position.y <= 0.085) layFlat(g);
+    } else if (!u.laid) layFlat(g);
+
+    if (u.glow) {
+      u.glow.position.set(g.position.x, 0.02, g.position.z);
+      u.glow.material.opacity = 0.16 + Math.sin(u.deadT * 4) * 0.09;
+    }
+    if (u.edible) {                                   // лежит лапками кверху, ждёт, пока съедят
+      const tw = Math.sin(u.deadT * 7) * 0.14 * Math.max(0, 1 - u.deadT / 8);
+      if (u.legs) for (const leg of u.legs) leg.rotation.y = leg.userData.base + tw * leg.userData.side;
+      return u.deadT < 34;
+    }
+    if (u.poisoned) {                                 // травится и дёргает лапками
+      const tw = Math.sin(u.deadT * 17) * 0.3 * Math.max(0, 1 - u.deadT / 1.9);
+      if (u.legs) for (const leg of u.legs) leg.rotation.y = leg.userData.base + tw * leg.userData.side;
+      if (u.deadT > 1.9) {
+        g.traverse(o => { if (o.material && o !== u.hit) { o.material.transparent = true;
+          o.material.opacity = Math.max(0, 1 - (u.deadT - 1.9) / 0.8) * (o === u.blob ? 0.55 : 1); } });
+      }
+      return u.deadT < 2.7;
+    }
+    if (u.laid) {                                     // расплющен тапком
+      const k = Math.min(1, Math.max(0, (u.deadT - u.landT) / 0.12));
+      g.scale.set(1 + k * 0.5, Math.max(0.05, 1 - k * 0.95), 1 + k * 0.5);
+    }
+    return u.deadT < 1.9;
+  }
+
+  u.t += dt;
+  u.phase += dt * (8 + u.speed * 7);
+  if (u.panic > 0) u.panic -= dt;
+  // в панике жук не едет ровно, а рвёт короткими перебежками
+  const jerk = u.panic > 0 ? 2.6 + Math.sin(u.t * 23 + u.phase0) * 0.9 : 1;
+  const spd = u.speed * jerk;
+
+  // паника, когда игрок близко
+  const dx = g.position.x - player.x, dz = g.position.z - player.z;
+  const pd2 = dx * dx + dz * dz;
+  if (pd2 < 2.6 && Math.random() < dt * 3.5) u.panic = 0.9;
+
+  if (u.wall) {
+    const f = u.wall;
+    u.a += u.dirA * spd * 0.52 * dt;
+    u.hgt += u.dirH * spd * 0.26 * dt;
+    if (u.a < f.min + 0.25) { u.a = f.min + 0.25; u.dirA = 1; }
+    if (u.a > f.max - 0.25) { u.a = f.max - 0.25; u.dirA = -1; }
+    if (u.hgt < 0.18) { u.hgt = 0.18; u.dirH = 1; }
+    if (u.hgt > WALL_H - 0.3) { u.hgt = WALL_H - 0.3; u.dirH = -1; }
+    if (u.t > u.turnAt) { u.turnAt = u.t + 0.6 + Math.random() * 1.8; if (Math.random() < 0.5) u.dirH *= -1; else u.dirA *= -1; }
+
+    const off = 0.02;
+    if (f.axis === 'x') g.position.set(u.a, u.hgt, f.pos + f.n.z * off);
+    else g.position.set(f.pos + f.n.x * off, u.hgt, u.a);
+
+    _f.set(0, 0, 0);
+    if (f.axis === 'x') _f.set(u.dirA, u.dirH * 0.45, 0); else _f.set(0, u.dirH * 0.45, u.dirA);
+    orient(g, f.n, _f);
+  } else {
+    if (u.t > u.turnAt) {
+      u.turnAt = u.t + 0.5 + Math.random() * 2.2;
+      u.heading += (Math.random() - 0.5) * 2.4;
+    }
+    if (u.panic > 0) {
+      // разницу углов сворачиваем в ±π, иначе жук разворачивается длинной дугой к игроку
+      const away = Math.atan2(dx, dz) - u.heading;
+      u.heading += Math.atan2(Math.sin(away), Math.cos(away)) * dt * 5
+                 + Math.sin(u.t * 31 + u.phase0) * dt * 7;
+    }
+
+    const step = spd * 0.85 * dt;
+    const nx = g.position.x + Math.sin(u.heading) * step;
+    const nz = g.position.z + Math.cos(u.heading) * step;
+    if (blocked(nx, nz, 0.14, 0.1)) {
+      u.heading += Math.PI * 0.55 + Math.random() * 0.8;
+    } else {
+      g.position.x = nx; g.position.z = nz;
+    }
+    _f.set(Math.sin(u.heading), 0, Math.cos(u.heading));
+    orient(g, UP, _f);
+  }
+
+  // анимация лапок / тельца
+  if (u.legs) {
+    const scared = u.panic > 0 ? 1.5 : 1;
+    const sw = Math.sin(u.phase) * 0.33 * scared;
+    // лапки ходят тройками, как у настоящих насекомых
+    u.legs.forEach((leg, i) => {
+      leg.rotation.y = leg.userData.base + (i % 2 ? -sw : sw) * leg.userData.side;
+    });
+    // усы щупают воздух вразнобой: медленный поиск плюс мелкая дрожь
+    u.ants.forEach((a, i) => {
+      a.rotation.y = a.userData.base + Math.sin(u.t * 3.1 + i * 2.1 + u.phase0) * 0.38
+                   + Math.sin(u.t * 19 + i * 1.7) * 0.09 * scared;
+      a.rotation.x = -0.25 + Math.sin(u.t * 4.3 + i * 2.6 + u.phase0) * 0.22;
+    });
+    // корпус переваливается с боку на бок в такт лапкам
+    g.rotateY(Math.sin(u.phase) * 0.07 * scared);
+    g.rotateZ(Math.sin(u.phase + 0.8) * 0.05 * scared);
+  }
+  if (u.segs) {
+    for (let i = 0; i < u.segs.length; i++) {
+      u.segs[i].position.x = Math.sin(u.phase * 0.7 - i * 0.8) * 0.045;
+    }
+  }
+  return true;
+}
+
+const glowGeo = new THREE.RingGeometry(0.095, 0.165, 18);
+const _lay = new THREE.Vector3();
+
+function layFlat(g) {
+  const u = g.userData;
+  if (u.laid) return;
+  u.laid = true; u.landT = u.deadT;
+  _lay.set(Math.sin(u.heading || 0), 0, Math.cos(u.heading || 0));
+  orient(g, UP, _lay);
+  if (u.edible || u.poisoned) {                       // лапками кверху
+    g.rotateZ(Math.PI); g.position.y = 0.075;
+    // пятно-тень перевернулось вместе с жуком — возвращаем его на пол
+    u.blob.position.y = 0.067; u.blob.rotation.x = Math.PI / 2;
+  } else g.position.y = 0.012;
+  u.blob.visible = true;
+  if (!u.edible && !u.poisoned) addSplat(g.position);
+}
+
+function killBug(g, opts) {
+  opts = opts || {};
+  const u = g.userData;
+  u.dead = true; u.deadT = 0; u.vy = 0; u.laid = false;
+  u.blob.visible = false;                              // в полёте тени у брюха нет
+  u.poisoned = !!opts.poison;
+  u.edible = (u.kind === 'black');                     // чёрного потом можно съесть
+  const i = hitTargets.indexOf(u.hit);
+  if (i >= 0) hitTargets.splice(i, 1);
+  if (!u.edible) {
+    g.traverse(o => {
+      if (o.material && o.material.color && o !== u.hit) {
+        o.material = o.material.clone();
+        o.material.color.multiplyScalar(u.poisoned ? 0.65 : 0.45);
+      }
+    });
+  } else {
+    const ring = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({
+      color: 0x9fe8ff, transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide }));
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.set(g.position.x, 0.02, g.position.z);
+    scene.add(ring); u.glow = ring;
+  }
+}
+function removeBug(g) {
+  scene.remove(g);
+  if (g.userData.glow) { scene.remove(g.userData.glow); g.userData.glow = null; }
+  const i = bugs.indexOf(g); if (i >= 0) bugs.splice(i, 1);
+  const j = hitTargets.indexOf(g.userData.hit); if (j >= 0) hitTargets.splice(j, 1);
+}
+
+// пятно на полу
+const splatTex = texFrom(paint(64, 64, (g) => {
+  const rg = g.createRadialGradient(32, 32, 0, 32, 32, 30);
+  rg.addColorStop(0.0, 'rgba(70,34,12,0.95)');
+  rg.addColorStop(0.6, 'rgba(52,26,9,0.7)');
+  rg.addColorStop(1.0, 'rgba(40,20,7,0)');
+  g.fillStyle = rg; g.beginPath(); g.arc(32, 32, 30, 0, 6.3); g.fill();
+  for (let i = 0; i < 9; i++) {                       // брызги по краям
+    const an = Math.random() * 6.3, r = 18 + Math.random() * 13;
+    g.fillStyle = 'rgba(56,28,10,0.8)';
+    g.beginPath();
+    g.arc(32 + Math.cos(an) * r, 32 + Math.sin(an) * r, 1.4 + Math.random() * 3, 0, 6.3);
+    g.fill();
+  }
+}), 1, 1);
+const splatMat = new THREE.MeshStandardMaterial({
+  map: splatTex, transparent: true, opacity: 0.9, depthWrite: false,
+  roughness: 0.18, metalness: 0.05, envMapIntensity: 1.3,   // свежее пятно блестит
+});
+const splatGeo = new THREE.CircleGeometry(0.15, 12);
+const splats = [];
+function addSplat(pos) {
+  const s = new THREE.Mesh(splatGeo, splatMat);
+  s.rotation.x = -Math.PI / 2;
+  s.position.set(pos.x, 0.016, pos.z);
+  s.scale.setScalar(0.7 + Math.random() * 0.7);
+  scene.add(s); splats.push(s);
+  if (splats.length > 40) scene.remove(splats.shift());
+}
+
+// ─────────────────────────────────────────── тапок
+const slipper = new THREE.Group();
+(function () {
+  // Держим за пятку, носком вперёд: так видно, что это тапок, а при замахе
+  // он ложится на жука подошвой. Масштаб — на внутренней группе, потому что
+  // внешнюю растягивает бонус за пауков.
+  const shoe = new THREE.Group();
+  shoe.scale.setScalar(0.66);
+
+  // Подошва — скруглённая капсула, а не кирпич: форма читается с первого кадра.
+  const slab = (r, len, flat, y, material) => {
+    const m = new THREE.Mesh(new THREE.CapsuleGeometry(r, len, 6, 20), material);
+    m.rotation.x = Math.PI / 2; m.scale.z = flat; m.position.y = y;
+    shoe.add(m);
+  };
+  slab(0.152, 0.35, 0.2, -0.042, new THREE.MeshStandardMaterial({ color: 0x15293c, roughness: 0.85 }));
+  slab(0.15, 0.34, 0.33, 0, new THREE.MeshStandardMaterial({ color: 0x2f6fae, roughness: 0.6 }));
+  slab(0.13, 0.33, 0.3, 0.018, new THREE.MeshStandardMaterial({      // стелька
+    color: 0xc9b08a, normalMap: fabricNrm, roughness: 0.95 }));
+
+  // махровый верх: полусфера-носок, открытая со стороны пятки
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(1, 28, 14, 0, Math.PI * 2, 0, Math.PI / 2),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x4b93d6, normalMap: fabricNrm, roughness: 0.95, metalness: 0,
+      sheen: 0.6, sheenRoughness: 0.5, sheenColor: new THREE.Color(0x9fd0ff),
+      envMapIntensity: 0.5, side: THREE.DoubleSide,
+    }));
+  cap.rotation.x = -Math.PI / 2;
+  cap.scale.set(0.155, 0.3, 0.115);
+  cap.position.set(0, 0.02, -0.03);
+
+  const trim = new THREE.Mesh(new THREE.TorusGeometry(0.152, 0.017, 8, 28),
+    new THREE.MeshStandardMaterial({ color: 0xe8f2fb, roughness: 0.9 }));
+  trim.position.set(0, 0.02, -0.03);
+  trim.scale.set(1, 0.75, 1);
+
+  shoe.add(cap, trim);
+  slipper.add(shoe);
+  slipper.position.set(0.30, -0.27, -0.60);
+  slipper.rotation.set(0.42, 0.38, 0.1);
+  camera.add(slipper);
+})();
+
+// Оружие висит в руке у самой камеры, куда свет ламп почти не достаёт.
+// Собственная лампа на камере — стандартный приём шутеров, без неё тапок
+// и баллончик выглядят силуэтами. Вблизи свет растёт как 1/r², поэтому
+// лампа слабая и отодвинута: иначе тапок выгорает в белое пятно.
+const handLight = new THREE.PointLight(0xffe0b4, 0.8, 2.2, 2);
+handLight.position.set(-0.1, 0.25, -0.1);
+camera.add(handLight);
+
+scene.add(camera);
+
+let swing = 0, swinging = false, swingStart = 0;
+const slipHome = { p: slipper.position.clone(), r: slipper.rotation.clone() };
+
+// ─────────────────────────────────────────── спрей
+const sprayCan = new THREE.Group();
+(function () {
+  const labelCanvas = paint(128, 128, (g, w, h) => {
+    g.fillStyle = '#d8df45'; g.fillRect(0, 0, w, h);
+    g.fillStyle = '#c8402c'; g.fillRect(0, 34, w, 26);
+    g.fillStyle = '#1d1d18'; g.fillRect(0, 96, w, 10);
+    g.font = 'bold 20px sans-serif'; g.fillStyle = '#fffbe8';
+    g.textAlign = 'center'; g.fillText('ДИХЛО', w / 2, 54);
+    g.font = 'bold 11px sans-serif'; g.fillStyle = '#3a3a1c';
+    g.fillText('ОТ ВСЕГО ЖИВОГО', w / 2, 78);
+    for (let i = 0; i < 400; i++) {
+      g.fillStyle = `rgba(40,40,20,${Math.random() * 0.07})`;
+      g.fillRect(Math.random() * w, Math.random() * h, 2, 2);
+    }
+  });
+  const body = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.072, 0.30, 24),
+    new THREE.MeshStandardMaterial({
+      map: texFrom(labelCanvas, 2, 1), roughness: 0.3, metalness: 0.65,
+      envMapIntensity: 1.6,
+    }));
+  const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.0735, 0.0735, 0.022, 24),
+    new THREE.MeshStandardMaterial({ color: 0xb8bcc0, roughness: 0.22, metalness: 0.95 }));
+  rim.position.y = -0.14;
+  const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.072, 0.07, 24),
+    new THREE.MeshStandardMaterial({ color: 0x33333a, roughness: 0.42, metalness: 0.15 }));
+  cap.position.y = 0.182;
+  const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.07, 10),
+    new THREE.MeshStandardMaterial({ color: 0x17171a, roughness: 0.5 }));
+  noz.position.set(0, 0.205, 0.045); noz.rotation.x = Math.PI / 2;
+  sprayCan.add(body, rim, cap, noz);
+  sprayCan.position.set(0.33, -0.40, -0.52);
+  sprayCan.rotation.set(-0.98, 0.18, 0.06);
+  sprayCan.visible = false;
+  camera.add(sprayCan);
+})();
+const sprayHome = { p: sprayCan.position.clone(), r: sprayCan.rotation.clone() };
+
+// ─────────────────────────────────────────── частицы: аэрозоль и труха от удара
+// Живут в мире, а не в камере: повернулся — облако осталось висеть там,
+// куда пшикнул. У каждой частицы свой возраст, размер, цвет и плотность.
+const PN = 280;
+const pPos = new Float32Array(PN * 3), pCol = new Float32Array(PN * 3);
+const pInfo = new Float32Array(PN * 3);              // возраст 0..1, размер в метрах, плотность
+const pLife = new Float32Array(PN), pMax = new Float32Array(PN), pFall = new Float32Array(PN);
+const pVel = Array.from({ length: PN }, () => new THREE.Vector3());
+const pGeo = new THREE.BufferGeometry();
+pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
+pGeo.setAttribute('aColor', new THREE.BufferAttribute(pCol, 3));
+pGeo.setAttribute('aInfo', new THREE.BufferAttribute(pInfo, 3));
+const puff = new THREE.Points(pGeo, new THREE.ShaderMaterial({
+  uniforms: { uScale: { value: 500 } },
+  vertexShader: /* glsl */`
+    attribute vec3 aColor, aInfo;
+    uniform float uScale;
+    varying vec4 vCol;
+    void main() {
+      vec4 mv = modelViewMatrix * vec4(position, 1.0);
+      gl_Position = projectionMatrix * mv;
+      // облако расползается и тает; мёртвые частицы — нулевого размера
+      gl_PointSize = aInfo.z <= 0.0 ? 0.0
+        : min(160.0, aInfo.y * (1.0 + aInfo.x * 3.0) * uScale / max(0.1, -mv.z));
+      vCol = vec4(aColor, aInfo.z * (1.0 - aInfo.x) * (1.0 - aInfo.x));
+    }`,
+  fragmentShader: /* glsl */`
+    varying vec4 vCol;
+    void main() {
+      float d = length(gl_PointCoord - 0.5) * 2.0;
+      gl_FragColor = vec4(vCol.rgb, vCol.a * smoothstep(1.0, 0.0, d));
+    }`,
+  transparent: true, depthWrite: false,
+}));
+puff.frustumCulled = false; puff.visible = false;
+scene.add(puff);
+
+let pNext = 0;
+function addParticle(p, v, life, size, color, alpha, fall) {
+  const i = pNext; pNext = (pNext + 1) % PN;          // кольцо: новая вытесняет самую старую
+  pPos.set([p.x, p.y, p.z], i * 3);
+  pCol.set(color, i * 3);
+  pInfo.set([0, size, alpha], i * 3);
+  pVel[i].copy(v); pLife[i] = pMax[i] = life; pFall[i] = fall;
+}
+
+const NOZZLE = { x: 0.30, y: -0.145, z: -0.56 };
+const _pp = new THREE.Vector3(), _pv = new THREE.Vector3(), _aim = new THREE.Vector3();
+let puffAcc = 0;
+function emitPuff(dt) {
+  puffAcc += dt * 210;                                // по времени, а не по кадрам
+  for (; puffAcc >= 1; puffAcc--) {
+    _pp.set(NOZZLE.x, NOZZLE.y, NOZZLE.z); camera.localToWorld(_pp);
+    _aim.set(0, 0, -2.6); camera.localToWorld(_aim);  // струя сходится к прицелу
+    _pv.subVectors(_aim, _pp).normalize().multiplyScalar(4.2 + Math.random() * 2.2);
+    _pv.x += (Math.random() - 0.5) * 0.9;
+    _pv.y += (Math.random() - 0.5) * 0.9;
+    _pv.z += (Math.random() - 0.5) * 0.9;
+    _pp.addScaledVector(_pv, Math.random() * 0.016);
+    addParticle(_pp, _pv, 0.7 + Math.random() * 0.5, 0.045 + Math.random() * 0.04,
+      [0.5, 0.62, 0.48], 0.2, 0.25);
+  }
+}
+function updateParticles(dt) {
+  let any = false;
+  for (let i = 0; i < PN; i++) {
+    if (pLife[i] <= 0) continue;
+    pLife[i] -= dt; any = true;
+    const v = pVel[i];
+    v.multiplyScalar(Math.exp(-dt * 3.2));            // воздух тормозит — клубится, а не летит пулей
+    v.y -= pFall[i] * dt;
+    pPos[i * 3] += v.x * dt;
+    pPos[i * 3 + 1] = Math.max(0.02, pPos[i * 3 + 1] + v.y * dt);
+    pPos[i * 3 + 2] += v.z * dt;
+    pInfo[i * 3] = Math.min(1, 1 - pLife[i] / pMax[i]);
+    if (pLife[i] <= 0) pInfo[i * 3 + 2] = 0;
+  }
+  puff.visible = any;
+  if (!any) return;
+  puff.material.uniforms.uScale.value =
+    renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
+  for (const k of ['position', 'aColor', 'aInfo']) pGeo.attributes[k].needsUpdate = true;
+}
+
+// ─────────────────────────────────────────── импакт от тапка
+// Короткая вспышка и труха в точке попадания: без них удар «ватный».
+let kick = 0, impactT = 0;
+const impact = new THREE.Sprite(new THREE.SpriteMaterial({
+  map: glowTex, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, depthTest: false,
+}));
+impact.visible = false;
+scene.add(impact);
+function impactAt(pos) {
+  impactT = 1; impact.position.copy(pos); impact.position.y += 0.06;
+  for (let i = 0; i < 24; i++) {
+    const a = Math.random() * Math.PI * 2, s = 0.7 + Math.random() * 1.7;
+    _pv.set(Math.cos(a) * s, 0.5 + Math.random() * 1.6, Math.sin(a) * s);
+    addParticle(impact.position, _pv, 0.3 + Math.random() * 0.35, 0.014 + Math.random() * 0.022,
+      i % 3 ? [0.32, 0.2, 0.1] : [1.0, 0.75, 0.4], 0.85, 6);
+  }
+}
+function updateImpact(dt) {
+  impactT = Math.max(0, impactT - dt * 6.5);          // вспышка ~150 мс
+  impact.visible = impactT > 0;
+  impact.scale.setScalar(0.35 + (1 - impactT) * 0.75);
+  impact.material.opacity = impactT * impactT;
+}
+
+let weapon = 'slipper', spraying = false, swapT = 0;
+function setWeapon(w) {
+  if (w === weapon) return;
+  weapon = w; spraying = false; swapT = 1;
+  slipper.visible = (w === 'slipper');
+  sprayCan.visible = (w === 'spray');
+  document.getElementById('wpSlipper').classList.toggle('active', w === 'slipper');
+  document.getElementById('wpSpray').classList.toggle('active', w === 'spray');
+  document.getElementById('crosshair').classList.toggle('spray', w === 'spray');
+}
+
+// ─────────────────────────────────────────── звук
+let actx = null;
+function audio() { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); return actx; }
+function blip(type) {
+  const a = audio(); if (!a) return;
+  const t = a.currentTime;
+  if (type === 'squash' || type === 'crunch') {
+    const n = a.createBufferSource();
+    const len = type === 'crunch' ? 0.22 : 0.12;
+    const buf = a.createBuffer(1, a.sampleRate * len, a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 2.2);
+    n.buffer = buf;
+    const f = a.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(type === 'crunch' ? 2600 : 1100, t);
+    f.frequency.exponentialRampToValueAtTime(260, t + len);
+    const gn = a.createGain(); gn.gain.setValueAtTime(type === 'crunch' ? 0.5 : 0.38, t);
+    gn.gain.exponentialRampToValueAtTime(0.001, t + len);
+    n.connect(f).connect(gn).connect(a.destination); n.start(t);
+  } else {
+    const o = a.createOscillator(), gn = a.createGain();
+    o.type = type === 'worm' ? 'triangle' : 'square';
+    const f0 = type === 'worm' ? 420 : (type === 'poison' ? 900 : 180);
+    o.frequency.setValueAtTime(f0, t);
+    o.frequency.exponentialRampToValueAtTime(
+      type === 'worm' ? 1250 : (type === 'poison' ? 150 : 110), t + 0.28);
+    gn.gain.setValueAtTime(0.16, t);
+    gn.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    o.connect(gn).connect(a.destination); o.start(t); o.stop(t + 0.32);
+  }
+}
+
+let hissSrc = null, hissGain = null;
+function hiss(on) {
+  const a = actx; if (!a) return;
+  if (on && !hissSrc) {
+    const buf = a.createBuffer(1, a.sampleRate, a.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    const src = a.createBufferSource(); src.buffer = buf; src.loop = true;
+    const f = a.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 5200; f.Q.value = 0.7;
+    const gn = a.createGain(); gn.gain.setValueAtTime(0.0001, a.currentTime);
+    gn.gain.exponentialRampToValueAtTime(0.085, a.currentTime + 0.06);
+    src.connect(f).connect(gn).connect(a.destination); src.start();
+    hissSrc = src; hissGain = gn;
+  } else if (!on && hissSrc) {
+    const src = hissSrc, gn = hissGain;
+    gn.gain.cancelScheduledValues(a.currentTime);
+    gn.gain.setValueAtTime(Math.max(0.0001, gn.gain.value), a.currentTime);
+    gn.gain.exponentialRampToValueAtTime(0.0001, a.currentTime + 0.09);
+    setTimeout(() => { try { src.stop(); } catch (e) {} }, 150);
+    hissSrc = null; hissGain = null;
+  }
+}
+
+// ─────────────────────────────────────────── игрок
+const player = { x: -1.5, z: -5.0, yaw: Math.PI, pitch: 0, vy: 0, bob: 0, crouch: 0 };
+const keys = {};
+const state = { score: 0, kills: 0, eaten: 0, worms: 0, spiders: 0, miss: 0,
+  speedT: 0, wormT: 0, reach: 0, sprayProg: 0, playing: false };
+
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') e.preventDefault();
+  if (!state.playing) return;
+  if (e.code === 'Digit1') setWeapon('slipper');
+  else if (e.code === 'Digit2') setWeapon('spray');
+  else if (e.code === 'KeyQ') setWeapon(weapon === 'slipper' ? 'spray' : 'slipper');
+  else if (e.code === 'KeyE') { const b = edibleNear(); if (b) startEat(b); }
+});
+addEventListener('keyup', e => { keys[e.code] = false; });
+
+const startEl = document.getElementById('start');
+startEl.addEventListener('click', () => {
+  renderer.domElement.requestPointerLock();
+  audio();
+});
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === renderer.domElement;
+  state.playing = locked;
+  startEl.style.display = locked ? 'none' : 'flex';
+  if (!locked) { spraying = false; hiss(false); }
+  if (!locked) {
+    startEl.querySelector('.go').textContent = 'Пауза — кликни, чтобы продолжить';
+  }
+});
+addEventListener('mousemove', e => {
+  if (!state.playing) return;
+  player.yaw -= e.movementX * 0.0022;
+  player.pitch -= e.movementY * 0.0022;
+  player.pitch = Math.max(-1.45, Math.min(1.35, player.pitch));
+});
+
+// ─────────────────────────────────────────── удар тапком
+const ray = new THREE.Raycaster();
+ray.far = 2.9;
+const center = new THREE.Vector2(0, 0);
+const toastEl = document.getElementById('toast');
+let toastT = 0;
+
+function toast(text, color) {
+  toastEl.textContent = text;
+  toastEl.style.color = color;
+  toastEl.style.opacity = 1;
+  toastEl.style.transform = 'translateX(-50%) translateY(-10px)';
+  toastT = 1.1;
+}
+
+function findTarget() {
+  ray.far = 2.9 + state.reach;
+  ray.setFromCamera(center, camera);
+  const hits = ray.intersectObjects(hitTargets, false);
+  if (hits.length) return hits[0].object.userData.bugRef;
+  // щедрый добивающий радиус
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const cp = new THREE.Vector3(); camera.getWorldPosition(cp);
+  let best = null, bestD = 2.1 + state.reach;
+  const minDot = Math.max(0.5, 0.72 - state.reach * 0.12);
+  for (const b of bugs) {
+    if (b.userData.dead) continue;
+    const v = b.position.clone().sub(cp);
+    const d = v.length();
+    if (d > bestD) continue;
+    if (v.normalize().dot(dir) < minDot) continue;
+    best = b; bestD = d;
+  }
+  return best;
+}
+
+function spiderBonus() {
+  state.reach = Math.min(1.3, state.reach + 0.22);
+  slipper.scale.setScalar(1 + state.reach * 0.34);
+  toast('🕷 Паук прибит! Размах тапка больше', '#ffd98a');
+}
+
+// общая выдача наград: и тапком, и спреем
+function scoreKill(b, byPoison) {
+  const kind = b.userData.kind;
+  state.score += KIND[kind].pts;
+  state.kills++;
+  if (kind === 'worm') {
+    state.worms++; state.wormT = 10;
+    blip('worm');
+    toast('🪱 Червячок! Чёрные бегут сюда!', '#ffd1e8');
+    removeBug(b);
+    for (let i = 0; i < 3; i++) spawnBug('black', i === 2);
+  } else if (kind === 'spider') {
+    state.spiders++;
+    blip(byPoison ? 'poison' : 'squash');
+    killBug(b, { poison: byPoison });
+    spiderBonus();
+  } else {
+    blip(byPoison ? 'poison' : 'squash');
+    killBug(b, { poison: byPoison });
+    if (kind === 'black') toast('Чёрный упал — подойди и съешь (E)', '#bfeaff');
+  }
+  updateHUD();
+}
+
+function whack() {
+  if (!state.playing || eating) return;
+  if (swinging && performance.now() - swingStart < 400) return;
+  swinging = true; swing = 0; swingStart = performance.now();
+  setTimeout(() => {
+    const b = findTarget();
+    if (!b || b.userData.dead) { kick = 0.3; state.miss++; blip('squash'); updateHUD(); return; }
+    kick = 1;
+    impactAt(b.position);
+    scoreKill(b, false);
+  }, 95);
+}
+
+// ─────────────────────────────────────────── струя спрея
+function sprayTick(dt) {
+  if (!spraying || eating) {
+    hiss(false);
+    for (const b of bugs) if (b.userData.spray > 0) b.userData.spray = Math.max(0, b.userData.spray - dt * 0.9);
+    state.sprayProg = 0;
+    return;
+  }
+  hiss(true); emitPuff(dt);
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  const cp = new THREE.Vector3(); camera.getWorldPosition(cp);
+  const maxD = 3.1 + state.reach * 0.6;
+  const minDot = Math.max(0.80, 0.93 - state.reach * 0.04);
+  let bestProg = 0;
+  for (let i = bugs.length - 1; i >= 0; i--) {
+    const b = bugs[i], u = b.userData;
+    if (u.dead) continue;
+    const v = b.position.clone().sub(cp);
+    const d = v.length();
+    if (d <= maxD && v.normalize().dot(dir) >= minDot) {
+      u.spray = (u.spray || 0) + dt;
+      if (u.spray >= 1) { scoreKill(b, true); continue; }
+    } else {
+      u.spray = Math.max(0, (u.spray || 0) - dt * 0.9);
+    }
+    if (u.spray > bestProg) bestProg = u.spray;
+  }
+  state.sprayProg = bestProg;
+}
+
+// ─────────────────────────────────────────── поедание чёрного таракана
+let eating = null;
+const _eatT = new THREE.Vector3(), _eatS = new THREE.Vector3();
+let eatDist = 99;
+
+function edibleNear() {
+  if (eating) return null;
+  const cp = new THREE.Vector3(); camera.getWorldPosition(cp);
+  const dir = new THREE.Vector3(); camera.getWorldDirection(dir);
+  let best = null, bd = 1.9;
+  for (const b of bugs) {
+    const u = b.userData;
+    if (!u.dead || !u.edible || !u.laid) continue;
+    const v = b.position.clone().sub(cp);
+    const d = v.length();
+    if (d > bd) continue;
+    if (d > 0.9 && v.normalize().dot(dir) < 0.2) continue;
+    best = b; bd = d;
+  }
+  eatDist = best ? bd : 99;
+  return best;
+}
+
+function startEat(b) {
+  if (eating) return;
+  const i = bugs.indexOf(b); if (i >= 0) bugs.splice(i, 1);
+  if (b.userData.glow) { scene.remove(b.userData.glow); b.userData.glow = null; }
+  eating = { bug: b, t: 0, bites: 0 };
+}
+
+function updateEat(dt) {
+  if (!eating) return;
+  eating.t += dt;
+  const b = eating.bug;
+  // 1) таракан поднимается с пола ко рту
+  _eatT.set(0.12, -0.16, -0.40); camera.localToWorld(_eatT);
+  b.position.lerp(_eatT, Math.min(1, dt * 9));
+  b.quaternion.slerp(camera.quaternion, Math.min(1, dt * 7));
+  // 2) два укуса — тельце уменьшается
+  const sc = 1 - eating.bites * 0.36;
+  _eatS.set(sc, sc, sc);
+  b.scale.lerp(_eatS, Math.min(1, dt * 14));
+  if (eating.t > 0.42 && eating.bites < 1) { eating.bites = 1; blip('crunch'); }
+  if (eating.t > 0.72 && eating.bites < 2) { eating.bites = 2; blip('crunch'); flash(0.3); }
+  // 3) проглотил — ускорение
+  if (eating.t > 1.0) {
+    scene.remove(b);
+    eating = null;
+    state.eaten++;
+    state.speedT = Math.min(14, state.speedT + 6);
+    toast('ХРУМ! Вкуснятина — ускорение!', '#bfeaff');
+    flash(0.45);
+    updateHUD();
+  }
+}
+
+addEventListener('mousedown', e => {
+  if (e.button !== 0 || !state.playing || eating) return;
+  if (weapon === 'slipper') whack(); else spraying = true;
+});
+addEventListener('mouseup', e => { if (e.button === 0) spraying = false; });
+addEventListener('blur', () => { spraying = false; });
+addEventListener('wheel', () => { if (state.playing) setWeapon(weapon === 'slipper' ? 'spray' : 'slipper'); });
+
+const flashEl = document.getElementById('flash');
+function flash(a) {
+  flashEl.style.opacity = a;
+  setTimeout(() => { flashEl.style.opacity = 0; }, 90);
+}
+
+// ─────────────────────────────────────────── HUD
+const el = id => document.getElementById(id);
+function updateHUD() {
+  el('scoreVal').textContent = state.score;
+  el('kills').textContent = state.kills;
+  el('eaten').textContent = state.eaten;
+  el('worms').textContent = state.worms;
+  el('spiders').textContent = state.spiders;
+  el('reach').textContent = '+' + Math.round(state.reach * 100) + ' см';
+  el('miss').textContent = state.miss;
+}
+updateHUD();
+
+// ─────────────────────────────────────────── спавн
+let spawnT = 0;
+const MAX_BUGS = 34;
+for (let i = 0; i < 14; i++) spawnBug('brown');
+for (let i = 0; i < 4; i++) spawnBug('black');
+for (let i = 0; i < 3; i++) spawnBug('worm', false);
+for (let i = 0; i < 2; i++) spawnBug('spider');
+
+function spawnTick(dt) {
+  spawnT -= dt;
+  if (spawnT > 0) return;
+  spawnT = state.wormT > 0 ? 0.3 : 1.15;
+  const alive = bugs.filter(b => !b.userData.dead).length;
+  if (alive >= MAX_BUGS) return;
+  const r = Math.random();
+  let kind;
+  const spiders = bugs.filter(b => b.userData.kind === 'spider' && !b.userData.dead).length;
+  if (state.wormT > 0) kind = r < 0.72 ? 'black' : (r < 0.82 ? 'worm' : (r < 0.88 && spiders < 4 ? 'spider' : 'brown'));
+  else kind = r < 0.09 ? 'worm' : (r < 0.25 ? 'black' : (r < 0.39 && spiders < 4 ? 'spider' : 'brown'));
+  spawnBug(kind);
+}
+
+// ─────────────────────────────────────────── цикл
+const clock = new THREE.Clock();
+const crossEl = document.getElementById('crosshair');
+
+function movePlayer(dt) {
+  let fx = 0, fz = 0;
+  if (keys.KeyW || keys.ArrowUp) fz += 1;
+  if (keys.KeyS || keys.ArrowDown) fz -= 1;
+  if (keys.KeyA || keys.ArrowLeft) fx -= 1;
+  if (keys.KeyD || keys.ArrowRight) fx += 1;
+  const len = Math.hypot(fx, fz);
+
+  const crouching = !!keys.KeyC;
+  player.crouch += ((crouching ? 0.62 : 0) - player.crouch) * Math.min(1, dt * 10);
+
+  let spd = 2.9;
+  if (keys.ShiftLeft || keys.ShiftRight) spd *= 1.35;
+  if (state.speedT > 0) spd *= 1.85;
+  if (crouching) spd *= 0.5;
+
+  if (len > 0) {
+    fx /= len; fz /= len;
+    const s = Math.sin(player.yaw), c = Math.cos(player.yaw);
+    const dx = (-fz * s + fx * c) * spd * dt;
+    const dz = (-fz * c - fx * s) * spd * dt;
+    const r = 0.32;
+    if (!blocked(player.x + dx, player.z, r, 1.0)) player.x += dx;
+    if (!blocked(player.x, player.z + dz, r, 1.0)) player.z += dz;
+    player.bob += dt * spd * 2.6;
+  } else {
+    player.bob += dt * 1.2;
+  }
+
+  const h = 1.62 - player.crouch;
+  camera.position.set(
+    player.x,
+    h + Math.sin(player.bob) * 0.028 * (len > 0 ? 1 : 0.25),
+    player.z
+  );
+  camera.rotation.set(0, 0, 0);
+  camera.rotateY(player.yaw);
+  camera.rotateX(player.pitch);
+  camera.rotateZ(Math.cos(player.bob) * 0.008 * (len > 0 ? 1 : 0));
+}
+
+function animate() {
+  requestAnimationFrame(animate);
+  const raw = clock.getDelta();
+  const dt = Math.min(0.05, raw);
+  adaptQuality(raw);
+
+  if (state.playing) {
+    movePlayer(dt);
+    spawnTick(dt);
+    sprayTick(dt);
+    updateEat(dt);
+
+    for (let i = bugs.length - 1; i >= 0; i--) {
+      if (!updateBug(bugs[i], dt)) removeBug(bugs[i]);
+    }
+
+    if (state.speedT > 0) state.speedT = Math.max(0, state.speedT - dt);
+    if (state.wormT > 0) state.wormT = Math.max(0, state.wormT - dt);
+
+    el('buffSpeed').classList.toggle('on', state.speedT > 0);
+    el('buffWorm').classList.toggle('on', state.wormT > 0);
+    el('speedBar').style.width = (state.speedT / 14 * 100) + '%';
+    el('wormBar').style.width = (state.wormT / 10 * 100) + '%';
+
+    // прицел подсвечивается у цели
+    crossEl.classList.toggle('hot', weapon === 'slipper' && !!findTarget());
+
+    // полоска «пшикаю на жука»
+    el('sprayWrap').classList.toggle('on', state.sprayProg > 0.02);
+    el('sprayBar').style.width = Math.min(100, state.sprayProg * 100) + '%';
+
+    // подсказка «съесть»
+    const edible = edibleNear();
+    el('eatPrompt').classList.toggle('on', !!edible && !eating);
+    if (edible && eatDist < 0.8) startEat(edible);
+
+    if (toastT > 0) {
+      toastT -= dt;
+      if (toastT <= 0) { toastEl.style.opacity = 0; toastEl.style.transform = 'translateX(-50%)'; }
+    }
+  }
+
+  // смена оружия и поедание — руку вниз
+  if (swapT > 0) swapT = Math.max(0, swapT - dt * 4);
+  const hide = (eating ? 0.55 : 0) + swapT * 0.45;
+  const idle = Math.sin(player.bob * 0.9) * 0.012;
+
+  // замах тапком
+  if (swinging) {
+    swing += dt * 6.2;
+    if (swing >= 1) { swinging = false; swing = 0; }
+    const k = Math.sin(Math.min(1, swing) * Math.PI);
+    slipper.position.set(slipHome.p.x - k * 0.30, slipHome.p.y - k * 0.30 - hide, slipHome.p.z - k * 0.34);
+    slipper.rotation.set(slipHome.r.x - k * 1.25, slipHome.r.y + k * 0.25, slipHome.r.z - k * 0.30);
+  } else {
+    slipper.position.set(slipHome.p.x, slipHome.p.y + idle - hide, slipHome.p.z);
+    slipper.rotation.copy(slipHome.r);
+  }
+
+  // баллончик: лёгкая тряска, пока пшикаешь
+  if (sprayCan.visible) {
+    const sh = spraying ? 0.008 : 0;
+    sprayCan.position.set(
+      sprayHome.p.x + (Math.random() - 0.5) * sh,
+      sprayHome.p.y + idle + (Math.random() - 0.5) * sh - hide,
+      sprayHome.p.z + (spraying ? 0.015 : 0));
+    sprayCan.rotation.set(sprayHome.r.x + (spraying ? 0.05 : 0), sprayHome.r.y, sprayHome.r.z);
+  }
+  updateParticles(dt);
+  updateImpact(dt);
+
+  // мерцание телевизора: свет и картинка на экране идут вместе
+  const flick = 0.78 + Math.sin(performance.now() * 0.006) * 0.3 + Math.random() * 0.18;
+  tvLight.intensity = 1.8 * flick;
+  screen.material.color.setScalar(1.25 * flick);
+  tvFrame += dt;
+  if (tvFrame > 0.07) { tvFrame = 0; updateTvScreen(); }   // ~14 кадров помех в секунду
+
+  // лампы чуть дышат — ровный свет выглядит компьютерным
+  lampTime += dt;
+  for (let i = 0; i < lampLights.length; i++) {
+    const f = 0.93 + Math.sin(lampTime * (1.7 + i * 0.37) + i) * 0.07;
+    lampLights[i].sp.intensity = LAMP_POWER * f;
+    lampLights[i].glow.opacity = 0.5 * f;
+  }
+
+  updateDust(dt, lampTime);
+
+  // когда жук подобрался вплотную — кадр наливается красным
+  let near = 0;
+  for (const b of bugs) {
+    if (b.userData.dead) continue;
+    const dx = b.position.x - player.x, dz = b.position.z - player.z;
+    near = Math.max(near, 1 - Math.min(1, Math.hypot(dx, dz) / 1.6));
+  }
+
+  // отдача от удара: голова чуть откидывается и сразу возвращается. Применяем
+  // в самом конце кадра, чтобы прицеливание считалось по неподвижной камере.
+  if (state.playing && kick > 0.002) {
+    camera.rotateX(kick * 0.035);
+    camera.translateZ(kick * 0.06);
+  }
+  kick *= Math.exp(-dt * 11);
+
+  grade.uniforms.uTime.value += dt;
+  grade.uniforms.uHurt.value += (near * 0.7 - grade.uniforms.uHurt.value) * Math.min(1, dt * 4);
+  composer.render(dt);
+}
+let tvFrame = 0, lampTime = 0;
+renderer.shadowMap.needsUpdate = true;   // единственный просчёт статичных теней
+animate();
+
+window.__game = { state, bugs, player, camera, keys,
+  step(dt) { movePlayer(dt); spawnTick(dt); sprayTick(dt); updateEat(dt);
+    for (let i = bugs.length - 1; i >= 0; i--) if (!updateBug(bugs[i], dt)) removeBug(bugs[i]);
+    if (state.speedT > 0) state.speedT = Math.max(0, state.speedT - dt);
+    if (state.wormT > 0) state.wormT = Math.max(0, state.wormT - dt); },
+  target: () => findTarget(), blocked, setWeapon, edibleNear, startEat,
+  get weapon() { return weapon; }, get eating() { return eating; },
+  setSpray(v) { spraying = v; }, spawnBug };
+})();
+</script>
+</body>
+</html>
